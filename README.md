@@ -41,11 +41,12 @@ Put the printed `token` into `GNOME_AGENT_TOKEN` in this repo's `.env`.
 **3. Run a gnome:**
 
 ```bash
-bin/smash doctor      # checks settings
+bin/smash work        # keep running: claim and handle jobs until stopped (Ctrl+C)
+bin/smash doctor      # checks settings, including the model
 bin/smash status      # is GNOMEbusiness up?
 bin/smash agents      # who am I?
 bin/smash heartbeat   # report in
-bin/smash run         # claim and finish queued jobs
+bin/smash run         # handle one queued job, then exit
 bin/smash jobs        # list jobs and results
 ```
 
@@ -60,6 +61,35 @@ curl -X POST localhost:8000/api/workstation/jobs \
 
 The worker handles `lead:analyze` and `lead:process` jobs. `lead:process`
 results go to human review.
+
+## Autonomous gnomes
+
+With a model configured (`GNOME_MODEL_URL`, `GNOME_MODEL_NAME`,
+`GNOME_MODEL_KEY` in `.env`), Leadkeeper is a real agent. For each lead it
+decides its own steps:
+
+1. searches the business's documents in GNOMEdata (`knowledge.search`),
+   optionally checks its memory of earlier leads (`memory.recall`) and the
+   keyword classifier (`lead.classify`)
+2. finishes with an intent, priority, summary and a draft reply that may
+   only use facts it found
+
+**Safety stays on the server.** The model only has read-only tools. Its
+final answer is checked in code (allowed values, length, and any cited
+source must be one it actually retrieved), then filed in GNOMEbusiness as
+a `lead:review` approval proposal. Nothing reaches a customer until a
+person approves it, and the agent's token only allows its granted scopes.
+The lead text is passed to the model as untrusted data.
+
+**Without a model, or when it fails,** the gnome falls back to the keyword
+rules (still using GNOMEdata for the draft), so it keeps working. Each
+result says `"mode": "model"` or `"mode": "rules"` (with a
+`fallback_reason`).
+
+`bin/smash work` logs one JSON line per event. It polls every
+`--interval` seconds (default 5), backs off to `--max-interval` (default
+60) when idle or when a service is down, and stops cleanly on Ctrl+C or
+SIGTERM. Run several gnomes by giving each its own token.
 
 **4. Optional: knowledge-backed answers.** Start GNOMEdata, add documents
 (see its README), then run this repo's Leadkeeper API:

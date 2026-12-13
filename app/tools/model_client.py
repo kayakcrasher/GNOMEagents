@@ -89,28 +89,36 @@ class ModelClient:
 
     def decide(self, request):
         coding = request.get("task") == "generate_code_patch"
-        token_budget = 1536 if coding else 256
+
+        return self.chat_json(
+            (
+                "You are a Python coding assistant. "
+                "Return JSON only: "
+                "{\"action\":\"finish\","
+                "\"result\":{\"new_content\":"
+                "\"COMPLETE updated Python source\"}}. "
+                "Preserve unrelated functionality. "
+                "Do not claim tests were run."
+                if coding else SYSTEM_PROMPT
+            ),
+            request,
+            max_tokens=1536 if coding else 256,
+        )
+
+    def chat_json(self, system_prompt, request, max_tokens=512):
+        """Send one system prompt and a JSON request; return a JSON object."""
 
         payload = {
             "model": self.model,
             "temperature": 0,
-            "max_tokens": token_budget,
+            "max_tokens": max_tokens,
             "response_format": {
                 "type": "json_object"
             },
             "messages": [
                 {
                     "role": "system",
-                    "content": (
-                        "You are a Python coding assistant. "
-                        "Return JSON only: "
-                        "{\"action\":\"finish\","
-                        "\"result\":{\"new_content\":"
-                        "\"COMPLETE updated Python source\"}}. "
-                        "Preserve unrelated functionality. "
-                        "Do not claim tests were run."
-                        if coding else SYSTEM_PROMPT
-                    ),
+                    "content": system_prompt,
                 },
                 {
                     "role": "user",
