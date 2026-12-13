@@ -5,11 +5,20 @@ import httpx
 from app.agent_planner import AgentPlanner
 from app.agent_memory import AgentMemory
 from app.workflow_dispatch import dispatch_workflow
-from app.workflow_approvals import submit_workflow_approval
+from app.workflow_approvals import (
+    submit_lead_proposal,
+    submit_workflow_approval,
+)
 
 
 class WorkstationWorker:
-    def __init__(self, base_url, token, transport=None):
+    def __init__(
+        self,
+        base_url,
+        token,
+        transport=None,
+        lead_agent=None,
+    ):
         if not token:
             raise ValueError("Agent token required")
 
@@ -18,6 +27,7 @@ class WorkstationWorker:
             "Authorization": f"Bearer {token}",
         }
         self.transport = transport
+        self.lead_agent = lead_agent
 
     def request(self, method, path, **kwargs):
         with httpx.Client(
@@ -71,7 +81,20 @@ class WorkstationWorker:
                     continue
                 raise
 
-            if job["kind"] == "lead:process":
+            proposal_id = None
+
+            if self.lead_agent is not None:
+                analysis = self.lead_agent.handle(
+                    message,
+                    business_id=job.get("business_id"),
+                )
+
+                if job["kind"] == "lead:process":
+                    proposal_id = submit_lead_proposal(
+                        self, job, analysis
+                    )
+
+            elif job["kind"] == "lead:process":
                 workflow = dispatch_workflow(
                     "lead:process",
                     {"message": message},
@@ -105,13 +128,14 @@ class WorkstationWorker:
                 json={
                     "result": {
                         "worker": "Leadkeeper",
+                        "mode": (
+                            analysis.get("mode", "rules")
+                            if isinstance(analysis, dict)
+                            else "rules"
+                        ),
                         "analysis": analysis,
                         "requires_human_review": True,
-                        "proposal_id": (
-                            proposal_id
-                            if job["kind"] == "lead:process"
-                            else None
-                        ),
+                        "proposal_id": proposal_id,
                     }
                 },
             )

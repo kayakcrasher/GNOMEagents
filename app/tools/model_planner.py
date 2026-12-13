@@ -3,6 +3,15 @@
 from app.tools.registry import ToolError
 
 
+DEFAULT_INSTRUCTION = (
+    "Never repeat an attempted tool call. "
+    "Use files.list for directories and "
+    "files.read for files. "
+    "If enough evidence has been collected, "
+    "finish with a factual summary."
+)
+
+
 class ModelPlanner:
     """Convert model output into controlled agent actions."""
 
@@ -12,8 +21,10 @@ class ModelPlanner:
         allowed_tools,
         max_context=12,
         max_retries=2,
+        instruction=DEFAULT_INSTRUCTION,
     ):
         self.model = model
+        self.instruction = instruction
         self.allowed_tools = frozenset(allowed_tools)
         self.max_context = max_context
         self.max_retries = max_retries
@@ -39,13 +50,7 @@ class ModelPlanner:
                 "available_tools": sorted(self.allowed_tools),
                 "attempted_calls": attempted,
                 "feedback": feedback,
-                "instruction": (
-                    "Never repeat an attempted tool call. "
-                    "Use files.list for directories and "
-                    "files.read for files. "
-                    "If enough evidence has been collected, "
-                    "finish with a factual summary."
-                ),
+                "instruction": self.instruction,
             }
 
             decision = self.model.decide(request)

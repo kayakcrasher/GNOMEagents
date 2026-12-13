@@ -3,11 +3,17 @@
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 
 import httpx
 
+from app.agent_memory import AgentMemory
+from app.daemon import run_forever
+from app.gnomedata import GNOMEdataClient
+from app.lead_agent import LeadAgent
+from app.tools.model_client import ModelClient
 from app.workstation_worker import WorkstationWorker
 
 
@@ -19,6 +25,21 @@ BANNER = """
 """
 
 
+def model_configured():
+    """A model is used only when GNOME_MODEL_URL is set explicitly."""
+    return bool(os.getenv("GNOME_MODEL_URL", "").strip())
+
+
+def lead_agent():
+    client = ModelClient(timeout=60) if model_configured() else None
+
+    return LeadAgent(
+        client=client,
+        knowledge=GNOMEdataClient(),
+        memory=AgentMemory(),
+    )
+
+
 def worker():
     return WorkstationWorker(
         base_url=os.getenv(
@@ -27,6 +48,13 @@ def worker():
         ),
         token=os.environ.get("GNOME_AGENT_TOKEN"),
     )
+
+
+def stop_on_sigterm():
+    def handler(signum, frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, handler)
 
 
 def output(data):
@@ -55,6 +83,13 @@ def main(argv=None):
     ):
         commands.add_parser(name)
 
+    work = commands.add_parser(
+        "work",
+        help="keep running: claim and handle jobs until stopped",
+    )
+    work.add_argument("--interval", type=float, default=5.0)
+    work.add_argument("--max-interval", type=float, default=60.0)
+
     args = parser.parse_args(argv)
 
     print(BANNER)
@@ -69,6 +104,18 @@ def main(argv=None):
         output({
             "server": url,
             "token_configured": bool(token),
+            "gnomedata": GNOMEdataClient().base_url,
+            "model": (
+                {
+                    "url": os.getenv("GNOME_MODEL_URL"),
+                    "name": ModelClient().model,
+                    "key_configured": bool(
+                        os.getenv("GNOME_MODEL_KEY")
+                    ),
+                }
+                if model_configured()
+                else "not configured (keyword rules only)"
+            ),
             "python": sys.version.split()[0],
         })
         return 0 if token else 1
@@ -83,6 +130,18 @@ def main(argv=None):
 
     try:
         agent = worker()
+
+        if args.command in {"run", "work"}:
+            agent.lead_agent = lead_agent()
+
+        if args.command == "work":
+            stop_on_sigterm()
+            run_forever(
+                agent,
+                interval=args.interval,
+                max_interval=args.max_interval,
+            )
+            return 0
 
         if args.command == "status":
             output(agent.request(
