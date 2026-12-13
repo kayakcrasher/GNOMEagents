@@ -251,3 +251,32 @@ def test_daemon_stops_cleanly_on_interrupt():
 
     assert done == 0
     assert events[-2:] == ["stopping", "stopped"]
+
+
+def test_model_client_sends_named_user_agent(monkeypatch):
+    from app.tools import model_client
+
+    seen = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, *args):
+            return json.dumps({"choices": [{"message": {
+                "content": '{"action": "finish", "result": {}}'
+            }}]}).encode()
+
+    def fake_urlopen(request, timeout):
+        seen.update(request.header_items())
+        return Response()
+
+    monkeypatch.setattr(model_client.urllib.request, "urlopen", fake_urlopen)
+
+    model_client.ModelClient(base_url="http://model", api_key="k").chat_json("s", {})
+
+    assert seen["User-agent"] == model_client.USER_AGENT
+    assert seen["Authorization"] == "Bearer k"

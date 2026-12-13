@@ -7,6 +7,8 @@ import urllib.request
 
 from app.tools.registry import ToolError
 
+USER_AGENT = "GNOMEagents/0.2"
+
 
 SYSTEM_PROMPT = """
 You are GNOME Codekeeper, an autonomous Python
@@ -131,6 +133,9 @@ class ModelClient:
 
         headers = {
             "Content-Type": "application/json",
+            # Some hosted APIs (e.g. Groq behind Cloudflare) reject
+            # Python's default urllib User-Agent with HTTP 403.
+            "User-Agent": USER_AGENT,
         }
 
         if self.api_key:
