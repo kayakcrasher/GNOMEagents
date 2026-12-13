@@ -64,9 +64,8 @@ results go to human review.
 
 ## Autonomous gnomes
 
-With a model configured (`GNOME_MODEL_URL`, `GNOME_MODEL_NAME`,
-`GNOME_MODEL_KEY` in `.env`), Leadkeeper is a real agent. For each lead it
-decides its own steps:
+With a model connected (see [Model connections](#model-connections)),
+Leadkeeper is a real agent. For each lead it decides its own steps:
 
 1. searches the business's documents in GNOMEdata (`knowledge.search`),
    optionally checks its memory of earlier leads (`memory.recall`) and the
@@ -110,7 +109,67 @@ See `.env.example`. The main settings:
 |---|---|
 | `GNOMEBUSINESS_URL`, `GNOME_AGENT_TOKEN` | SMASH worker ↔ GNOMEbusiness |
 | `GNOMEDATA_URL` | Leadkeeper ↔ GNOMEdata |
-| `GNOME_MODEL_URL`, `GNOME_MODEL_NAME`, `GNOME_MODEL_KEY` | Coding and investigation agents (any OpenAI-compatible endpoint; default is local Ollama) |
+| `GROQ_API_KEY`, `OPENROUTER_API_KEY`, ... | Keys for model connections (see below) |
+| `GNOME_MODEL_URL`, `GNOME_MODEL_NAME`, `GNOME_MODEL_KEY` | Single-model setup, used when no connections are saved; also the coding agents |
 
 `bin/smash` works from any directory, on Termux or a regular shell, and loads `.env` itself.
 To call it as plain `smash`, add `bin/` to your `PATH`.
+
+## Model connections
+
+Gnomes can use several AI models, tried in order. If one is rate-limited,
+out of credit, offline or rejects a request, the next is used; if all
+fail, the gnome falls back to keyword rules. A connection that failed for
+a lasting reason is skipped for a while (rate limit: as the server asks or
+60 s; bad key or no credit: 10 min; offline: 30 s).
+
+```bash
+bin/smash models presets          # built-in providers
+bin/smash models add groq         # free tier; put GROQ_API_KEY=gsk_... in .env
+bin/smash models test             # check every connection
+bin/smash models list             # what is tried, in order
+```
+
+Connections are saved in `.gnome/models.json` (git-ignored). Keys are never
+stored there, only the name of the `.env` variable that holds each one.
+
+### Local AI (free, runs on your own computer)
+
+Install [Ollama](https://ollama.com), LM Studio or llama.cpp's
+`llama-server`, download a model (e.g. `ollama pull qwen2.5:14b`), then:
+
+```bash
+bin/smash models detect           # finds Ollama (11434), LM Studio (1234), llama.cpp (8080)
+bin/smash models add ollama       # uses a model the server already has
+```
+
+To use a PC from your phone, start the server so the network can reach it
+(Ollama: `OLLAMA_HOST=0.0.0.0 ollama serve`), find the PC's local IP, then:
+
+```bash
+bin/smash models detect --host 192.168.1.20
+bin/smash models add ollama --host 192.168.1.20 --model qwen2.5:14b --name pc
+```
+
+### Order and fallbacks
+
+```bash
+bin/smash models order pc groq    # free local PC first, Groq when the PC is off
+bin/smash models disable groq     # keep it saved but skip it
+bin/smash models remove groq
+```
+
+Any other OpenAI-compatible server works too:
+
+```bash
+bin/smash models add custom --url http://host:8000/v1 --model my-model [--key-env MY_KEY]
+```
+
+Add `--no-json-mode` if a server rejects `response_format` (gnomes also
+detect this and retry without it). Each job result records which
+connection answered, e.g. `"model": "groq:qwen/qwen3.8-27b"`.
+
+Tested with Groq's free tier: `qwen/qwen3.8-27b` (the preset default) works
+well. Groq's `openai/gpt-oss-*` models do not: they insist on native tool
+calling, which gnomes do not use yet.
+

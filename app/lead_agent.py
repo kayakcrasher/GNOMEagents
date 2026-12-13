@@ -260,6 +260,7 @@ class LeadAgent:
         return {
             **result,
             "mode": "model",
+            "model": getattr(self.client, "last_used", None),
             "steps": state.steps,
             "tools_used": [item["tool"] for item in state.observations],
         }

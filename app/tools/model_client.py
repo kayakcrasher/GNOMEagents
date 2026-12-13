@@ -10,6 +10,23 @@ from app.tools.registry import ToolError
 USER_AGENT = "GNOMEagents/0.2"
 
 
+class ModelError(ToolError):
+    """A model call failed. status is the HTTP status, or None for
+    network errors; retry_after is the server's wait hint in seconds."""
+
+    def __init__(self, message, status=None, retry_after=None):
+        super().__init__(message)
+        self.status = status
+        self.retry_after = retry_after
+
+
+def _retry_after(headers):
+    try:
+        return float(headers.get("Retry-After"))
+    except (TypeError, ValueError):
+        return None
+
+
 SYSTEM_PROMPT = """
 You are GNOME Codekeeper, an autonomous Python
 repository investigation agent.
@@ -62,6 +79,7 @@ class ModelClient:
         model=None,
         api_key=None,
         timeout=180,
+        json_mode=True,
     ):
         self.base_url = (
             base_url
@@ -88,6 +106,9 @@ class ModelClient:
         )
 
         self.timeout = timeout
+        # Ask for response_format=json_object. Turned off automatically
+        # for servers that reject it.
+        self.json_mode = json_mode
 
     def decide(self, request):
         coding = request.get("task") == "generate_code_patch"
@@ -107,6 +128,44 @@ class ModelClient:
             max_tokens=1536 if coding else 256,
         )
 
+    def _post(self, payload, headers):
+        if self.json_mode:
+            payload = {
+                **payload,
+                "response_format": {"type": "json_object"},
+            }
+
+        http_request = urllib.request.Request(
+            self.base_url + "/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(
+                http_request,
+                timeout=self.timeout,
+            ) as response:
+                return json.load(response)
+
+        except urllib.error.HTTPError as error:
+            raise ModelError(
+                f"Model server returned HTTP {error.code}",
+                status=error.code,
+                retry_after=_retry_after(error.headers or {}),
+            ) from error
+
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            OSError,
+            ValueError,
+        ) as error:
+            raise ModelError(
+                "Model connection or response failed"
+            ) from error
+
     def chat_json(self, system_prompt, request, max_tokens=512):
         """Send one system prompt and a JSON request; return a JSON object."""
 
@@ -114,9 +173,6 @@ class ModelClient:
             "model": self.model,
             "temperature": 0,
             "max_tokens": max_tokens,
-            "response_format": {
-                "type": "json_object"
-            },
             "messages": [
                 {
                     "role": "system",
@@ -128,8 +184,6 @@ class ModelClient:
                 },
             ],
         }
-
-        data = json.dumps(payload).encode("utf-8")
 
         headers = {
             "Content-Type": "application/json",
@@ -143,29 +197,14 @@ class ModelClient:
                 f"Bearer {self.api_key}"
             )
 
-        http_request = urllib.request.Request(
-            self.base_url + "/chat/completions",
-            data=data,
-            headers=headers,
-            method="POST",
-        )
-
         try:
-            with urllib.request.urlopen(
-                http_request,
-                timeout=self.timeout,
-            ) as response:
-                result = json.load(response)
-
-        except (
-            urllib.error.URLError,
-            TimeoutError,
-            OSError,
-            ValueError,
-        ) as error:
-            raise ToolError(
-                "Model connection or response failed"
-            ) from error
+            result = self._post(payload, headers)
+        except ModelError as error:
+            if error.status != 400 or not self.json_mode:
+                raise
+            # Some servers reject response_format; ask once without it.
+            self.json_mode = False
+            result = self._post(payload, headers)
 
         try:
             content = result["choices"][0][
