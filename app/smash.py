@@ -12,8 +12,13 @@ import httpx
 from app.agent_memory import AgentMemory
 from app.daemon import run_forever
 from app.gnomedata import GNOMEdataClient
+from app import models_cli
 from app.lead_agent import LeadAgent
-from app.tools.model_client import ModelClient
+from app.model_connections import (
+    ConnectionSettingsError,
+    ModelRouter,
+    configured_connections,
+)
 from app.workstation_worker import WorkstationWorker
 
 
@@ -25,13 +30,10 @@ BANNER = """
 """
 
 
-def model_configured():
-    """A model is used only when GNOME_MODEL_URL is set explicitly."""
-    return bool(os.getenv("GNOME_MODEL_URL", "").strip())
-
-
 def lead_agent():
-    client = ModelClient(timeout=60) if model_configured() else None
+    """Saved connections (smash models), else GNOME_MODEL_URL, else rules."""
+    connections = configured_connections()
+    client = ModelRouter(connections) if connections else None
 
     return LeadAgent(
         client=client,
@@ -55,6 +57,18 @@ def stop_on_sigterm():
         raise KeyboardInterrupt
 
     signal.signal(signal.SIGTERM, handler)
+
+
+def models_summary():
+    try:
+        connections = configured_connections()
+    except ConnectionSettingsError as error:
+        return f"error: {error}"
+
+    if not connections:
+        return "none (keyword rules only): smash models add groq"
+
+    return [c.describe() for c in connections]
 
 
 def output(data):
@@ -90,9 +104,14 @@ def main(argv=None):
     work.add_argument("--interval", type=float, default=5.0)
     work.add_argument("--max-interval", type=float, default=60.0)
 
+    models_cli.add_parser(commands)
+
     args = parser.parse_args(argv)
 
     print(BANNER)
+
+    if args.command == "models":
+        return models_cli.run(args)
 
     if args.command == "doctor":
         url = os.getenv(
@@ -105,17 +124,7 @@ def main(argv=None):
             "server": url,
             "token_configured": bool(token),
             "gnomedata": GNOMEdataClient().base_url,
-            "model": (
-                {
-                    "url": os.getenv("GNOME_MODEL_URL"),
-                    "name": ModelClient().model,
-                    "key_configured": bool(
-                        os.getenv("GNOME_MODEL_KEY")
-                    ),
-                }
-                if model_configured()
-                else "not configured (keyword rules only)"
-            ),
+            "models": models_summary(),
             "python": sys.version.split()[0],
         })
         return 0 if token else 1
