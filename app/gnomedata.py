@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 
 import httpx
@@ -18,10 +19,16 @@ class GNOMEdataClient:
 
     def __init__(
         self,
-        base_url: str = "http://127.0.0.1:8001",
+        base_url: str | None = None,
         timeout: float = 10.0,
     ) -> None:
-        self.base_url = base_url.rstrip("/")
+        self.base_url = (
+            base_url
+            or os.environ.get(
+                "GNOMEDATA_URL",
+                "http://127.0.0.1:8001",
+            )
+        ).rstrip("/")
         self.timeout = timeout
 
     def query(
