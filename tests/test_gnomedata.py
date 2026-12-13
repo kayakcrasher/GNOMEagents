@@ -46,3 +46,9 @@ def test_query_gnomedata(monkeypatch):
     assert result.online_used is False
     assert result.answer == "Yes, metal roofing is offered."
     assert result.evidence[0]["source_name"] == "services.txt"
+
+
+def test_gnomedata_url_from_environment(monkeypatch):
+    monkeypatch.setenv("GNOMEDATA_URL", "http://data.local:9000/")
+
+    assert GNOMEdataClient().base_url == "http://data.local:9000"
