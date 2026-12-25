@@ -75,6 +75,15 @@ def output(data):
     print(json.dumps(data, indent=2))
 
 
+def reachable(url):
+    """True when something answers at url (any HTTP status counts)."""
+    try:
+        httpx.get(url, timeout=2.0)
+        return True
+    except httpx.HTTPError:
+        return False
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="smash",
@@ -104,11 +113,20 @@ def main(argv=None):
     work.add_argument("--interval", type=float, default=5.0)
     work.add_argument("--max-interval", type=float, default=60.0)
 
+    serve = commands.add_parser(
+        "serve",
+        help="start the Leadkeeper API (default port 8002)",
+    )
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8002)
+
     models_cli.add_parser(commands)
 
     args = parser.parse_args(argv)
 
-    print(BANNER)
+    # The banner goes to stderr so command output stays valid JSON
+    # (e.g. `smash jobs | jq`).
+    print(BANNER, file=sys.stderr)
 
     if args.command == "models":
         return models_cli.run(args)
@@ -119,15 +137,29 @@ def main(argv=None):
             "http://127.0.0.1:8000",
         )
         token = os.getenv("GNOME_AGENT_TOKEN")
+        gnomedata = GNOMEdataClient().base_url
 
         output({
             "server": url,
+            "server_reachable": reachable(url),
             "token_configured": bool(token),
-            "gnomedata": GNOMEdataClient().base_url,
+            "gnomedata": gnomedata,
+            "gnomedata_reachable": reachable(gnomedata),
+            "api_key_configured": bool(os.getenv("GNOME_AGENTS_API_KEY")),
             "models": models_summary(),
             "python": sys.version.split()[0],
         })
         return 0 if token else 1
+
+    if args.command == "serve":
+        import uvicorn
+
+        uvicorn.run(
+            "app.main:app",
+            host=args.host,
+            port=args.port,
+        )
+        return 0
 
     if args.command == "test":
         return subprocess.call([

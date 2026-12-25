@@ -36,3 +36,6 @@ class LeadkeeperResult(BaseModel):
     knowledge_answer: str | None
     evidence: list[dict]
     decision: AgentDecisionResult
+    # False when GNOMEdata could not be reached or gave an unusable answer;
+    # the draft then comes from the keyword rules only.
+    knowledge_available: bool = True

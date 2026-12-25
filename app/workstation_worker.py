@@ -173,7 +173,7 @@ def main():
             "GNOMEBUSINESS_URL",
             "http://127.0.0.1:8000",
         ),
-        token=os.environ["GNOME_AGENT_TOKEN"],
+        token=os.environ.get("GNOME_AGENT_TOKEN"),
     )
 
     print(worker.run_once())
