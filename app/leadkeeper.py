@@ -1,3 +1,5 @@
+import os
+
 import httpx
 
 from app.agent import analyze_lead, draft_grounded_response
@@ -9,7 +11,7 @@ from app.leads import LeadCreate, LeadkeeperResult
 
 def process_lead(
     lead: LeadCreate,
-    collection_id: str = "default",
+    collection_id: str | None = None,
     knowledge_client: GNOMEdataClient | None = None,
 ) -> LeadkeeperResult:
     """Process one lead using GNOMEdata business knowledge.
@@ -30,7 +32,8 @@ def process_lead(
     try:
         knowledge = client.query(
             lead.message,
-            collection_id=collection_id,
+            collection_id=collection_id
+            or os.environ.get("GNOMEDATA_COLLECTION", "default"),
         )
         knowledge_answer = knowledge.answer or None
         evidence = list(knowledge.evidence or [])

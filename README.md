@@ -100,7 +100,7 @@ the repository root by itself; copy `.env.example` to start.
 | `GNOME_AGENTS_API_KEY` | empty (API open) | Key callers must send to the Leadkeeper API. Set it anywhere other than your own machine. |
 | `GNOME_AGENTS_DB` | `data/gnome_agents.db` in this repo | SQLite file where the Leadkeeper API saves leads |
 | `GNOMEDATA_URL` | `http://127.0.0.1:8001` | GNOMEdata server Leadkeeper asks for business knowledge |
-| `GNOMEDATA_COLLECTION` | `default` | GNOMEdata collection the workers search |
+| `GNOMEDATA_COLLECTION` | `default` | GNOMEdata collection the workers and the Leadkeeper API search |
 | `GNOMEBUSINESS_URL` | `http://127.0.0.1:8000` | GNOMEbusiness server the SMASH workers take jobs from |
 | `GNOME_AGENT_TOKEN` | none | Agent token from GNOMEbusiness (needed for workers only) |
 | `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `HF_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY` | none | Keys for hosted model connections (see [Model connections](#model-connections)) |
@@ -123,7 +123,7 @@ key gets `401`. `/` and `/health` stay open for uptime checks.
 | `GET /health` | `{"status": "green"}` when the service is up |
 | `POST /leads` | Save a lead and classify it. Returns `201` with the saved lead. |
 | `GET /leads` | All saved leads, newest first |
-| `POST /leadkeeper/process?collection_id=default` | Save a lead, look up business knowledge in GNOMEdata, and return a draft reply and a decision |
+| `POST /leadkeeper/process[?collection_id=...]` | Save a lead, look up business knowledge in GNOMEdata, and return a draft reply and a decision |
 
 A lead in the request body:
 
@@ -259,7 +259,13 @@ standard error), so you can pipe them, e.g. `bin/smash jobs | jq`.
 | `smash test` | Run the test suite (needs `requirements-dev.txt`) |
 
 To serve on a network, use `bin/smash serve --host 0.0.0.0` behind a
-reverse proxy that adds HTTPS, and set `GNOME_AGENTS_API_KEY`.
+reverse proxy that adds HTTPS, and set `GNOME_AGENTS_API_KEY`. `smash
+serve` refuses any host other than localhost until that key is set.
+
+If a gnome stops partway through a job (it crashed, or GNOMEbusiness was
+down when it tried to finish), the job stays claimed. After 15 minutes
+the same gnome takes it back and finishes it; a reply that was already
+filed for review is kept, never filed twice.
 
 ## Model connections
 

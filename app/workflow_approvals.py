@@ -38,9 +38,6 @@ def submit_workflow_approval(worker, job, workflow):
             "idempotency_key": (
                 f"lead:process:job:{job['id']}"
             ),
-            "idempotency_key": (
-                f"lead:process:job:{job['id']}"
-            ),
             "payload": {
                 "job_id": job["id"],
                 "analysis": result.get("analysis"),

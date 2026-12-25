@@ -100,7 +100,7 @@ def list_leads():
 )
 def leadkeeper_process(
     lead: LeadCreate,
-    collection_id: str = "default",
+    collection_id: str | None = None,
 ):
     """Process a lead using GNOMEdata knowledge."""
 

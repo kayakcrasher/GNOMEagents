@@ -1,4 +1,12 @@
+import re
 from dataclasses import asdict, dataclass
+
+# Friendly phrases that contain a complaint word but are not complaints.
+NOT_COMPLAINTS = (
+    "no problem",
+    "not a problem",
+    "no problems",
+)
 
 
 @dataclass
@@ -9,8 +17,23 @@ class LeadAnalysis:
     recommended_action: str
 
 
+def _mentions(text: str, words: tuple[str, ...]) -> bool:
+    """True when any word or phrase appears as a whole word.
+
+    Plain substring matching misread messages: "costume" contains
+    "cost" and "estimates" should still count as "estimate".
+    """
+    return any(
+        re.search(rf"\b{re.escape(word)}(s|es)?\b", text)
+        for word in words
+    )
+
+
 def analyze_lead(message: str) -> LeadAnalysis:
     text = message.lower()
+
+    for phrase in NOT_COMPLAINTS:
+        text = text.replace(phrase, " ")
 
     quote_words = (
         "quote",
@@ -35,7 +58,7 @@ def analyze_lead(message: str) -> LeadAnalysis:
         "problem",
     )
 
-    if any(word in text for word in complaint_words):
+    if _mentions(text, complaint_words):
         return LeadAnalysis(
             intent="customer_issue",
             priority="high",
@@ -43,10 +66,10 @@ def analyze_lead(message: str) -> LeadAnalysis:
             recommended_action="escalate_to_owner",
         )
 
-    if any(word in text for word in quote_words):
+    if _mentions(text, quote_words):
         priority = (
             "high"
-            if any(word in text for word in urgent_words)
+            if _mentions(text, urgent_words)
             else "sales"
         )
 
