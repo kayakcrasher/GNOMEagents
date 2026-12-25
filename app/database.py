@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from pathlib import Path
 
@@ -5,7 +6,15 @@ from app.agent import analyze_lead
 from app.leads import Lead, LeadCreate, utc_now
 
 
-DB_PATH = Path("data/gnome_agents.db")
+ROOT = Path(__file__).resolve().parent.parent
+
+# Leads saved by the Leadkeeper API. Set GNOME_AGENTS_DB to keep the
+# database somewhere else; the default is data/ inside this repository,
+# whatever directory the server is started from.
+DB_PATH = Path(
+    os.environ.get("GNOME_AGENTS_DB")
+    or ROOT / "data" / "gnome_agents.db"
+)
 
 
 def connect() -> sqlite3.Connection:
