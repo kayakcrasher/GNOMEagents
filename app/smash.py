@@ -152,6 +152,16 @@ def main(argv=None):
         return 0 if token else 1
 
     if args.command == "serve":
+        if args.host not in {"127.0.0.1", "localhost"} and not os.getenv(
+            "GNOME_AGENTS_API_KEY"
+        ):
+            print(
+                "SMASH ERROR: set GNOME_AGENTS_API_KEY before serving on "
+                f"{args.host}; leads hold customers' contact details.",
+                file=sys.stderr,
+            )
+            return 1
+
         import uvicorn
 
         uvicorn.run(
