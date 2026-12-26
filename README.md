@@ -369,3 +369,9 @@ connections are the supported parts. The coding-agent modules under
 `app/tools/` (codekeeper, coding workbench, patches, devops and related
 files) are experimental: they are tested but not wired into `smash` or
 the API yet.
+
+## License
+
+GNOMEagents is licensed under the [Apache License 2.0](LICENSE). You may
+use, change and share it, including in commercial work, as long as you
+keep the license and any copyright notices with it.
