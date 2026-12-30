@@ -220,6 +220,7 @@ GREETER = GnomeSpec(
 Then add it to `SPECS` in `app/gnomes/__init__.py`. Field types: `Choice`,
 `Text`, `Number`, `OptionalInt`. Tools: `knowledge.search`, `memory.recall`,
 `lead.classify`, `business.leads`. A new job kind must also be allowed by
-GNOMEbusiness (`ALLOWED` in `app/agent_workstation.py`, and the proposal
-action in `ALLOWED_ACTIONS` in `app/approvals.py`).
+GNOMEbusiness: the `allowed` set in `create_job` (`app/agent_workstation.py`)
+and `ALLOWED_KINDS` (`app/customer_jobs.py`), plus the proposal action in
+`ALLOWED_ACTIONS` (`app/approvals.py`).
 
