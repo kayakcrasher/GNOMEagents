@@ -18,7 +18,13 @@ Live: https://claude.ai/artifact/HEJ6yqX4pvDuZorfNxJdrA (private to its owner)
   bigger (~56k, 8). Weights are saved 8-bit, one scale per tensor.
   It trains only on your own writing, never on Claude's replies.
 
-Capabilities declared: `db`, `user`, `sample`, `desktop`.
+- **Voice**: the Gnome reads its replies aloud in a Claude voice (`tts`;
+  pick Rounded, Buttery, Airy or Glassy) and its mouth moves while it talks.
+  The mic button uses `dictation`: talk, press again, and it sends. "Hear it"
+  in the lab reads the tiny brain's babble aloud. Voice works in Chrome-type
+  browsers and the Claude desktop app; elsewhere the page stays text-only.
+
+Capabilities declared: `db`, `user`, `sample`, `desktop`, `tts`, `dictation`.
 
 ## Editing
 
