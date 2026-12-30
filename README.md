@@ -257,4 +257,6 @@ computer with a local model and no Claude at all:
 bin/smash gnome    # then open http://localhost:8765/ and pick Local model
 ```
 
-See `companion/README.md`.
+`bin/smash gnome --outland ~/OUTLAND` adds a Workshop tab where the Gnome
+builds and tests OUTLAND and explains failures; `bin/smash outland` does the
+same from the command line. See `companion/README.md`.

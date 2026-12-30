@@ -77,6 +77,11 @@ input[type=range]{padding:0;accent-color:var(--hat)}
 .pick{display:flex;gap:8px;align-items:center;margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;font-size:16px;cursor:pointer}
 .pick input{width:20px;height:20px;accent-color:var(--hat)}
 .pick:has(input:disabled){opacity:.5;cursor:not-allowed}
+#wsLog{height:260px;overflow:auto;margin:0;padding:12px;border-radius:12px;background:#120d26;color:#d9d2ee;font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#wsFailures details{width:100%}#wsFailures summary{cursor:pointer;font-weight:700}
+#wsFailures pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 ui-monospace,Menlo,monospace;max-height:220px;overflow:auto}
+.ok{color:var(--moss)}.bad{color:var(--hat)}
+[role=tab][hidden]{display:none}
 code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:var(--bg);padding:1px 6px;border-radius:6px}
 .status{font-size:14px;color:var(--muted);margin:8px 0 0}
 @media(max-width:860px){.stage,.lab{grid-template-columns:minmax(0,1fr)}.garden{min-height:300px}.chat{max-height:none}}
@@ -179,6 +184,7 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:var(--b
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" id="tab-memory" aria-selected="true" aria-controls="memory">What the Gnome remembers</button>
     <button type="button" role="tab" id="tab-lab" aria-selected="false" aria-controls="lab">Tiny brain lab</button>
+    <button type="button" role="tab" id="tab-workshop" aria-selected="false" aria-controls="workshop" hidden>Workshop</button>
     <button type="button" role="tab" id="tab-brain" aria-selected="false" aria-controls="brain">Brain</button>
   </nav>
 
@@ -191,6 +197,27 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:var(--b
     </form>
     <ul class="mems" id="mems"></ul>
     <p class="status" id="memStatus"></p>
+  </section>
+
+  <section class="pane" id="workshop" role="tabpanel" aria-labelledby="tab-workshop" hidden>
+    <h2>Workshop</h2>
+    <p class="lead">The Gnome builds and tests OUTLAND for you, then explains what broke. You can also just ask in the chat: "run the OUTLAND tests".</p>
+    <p class="status" id="wsRepo"></p>
+    <div class="row">
+      <button type="button" class="go" id="wsRun">Run tests</button>
+      <label class="pick"><input type="checkbox" id="wsSkipBuild"> Skip the build (tests only)</label>
+      <label class="pick"><input type="checkbox" id="wsExplain" checked> Gnome explains the result</label>
+    </div>
+    <div id="wsResult" hidden>
+      <h3 id="wsVerdict" style="font-size:26px;margin:20px 0 8px"></h3>
+      <div class="figs"><div><b id="wsPassed">0</b>passed</div><div><b id="wsFailed">0</b>failed</div><div><b id="wsTime">–</b>minutes</div></div>
+      <p id="wsExplanation" style="max-width:70ch;white-space:pre-wrap"></p>
+      <ul class="mems" id="wsFailures"></ul>
+    </div>
+    <label for="wsLog">Live output</label>
+    <pre id="wsLog" tabindex="0"></pre>
+    <label>Recent runs</label>
+    <ul class="mems" id="wsHistory"></ul>
   </section>
 
   <section class="pane" id="brain" role="tabpanel" aria-labelledby="tab-brain" hidden>
@@ -259,7 +286,7 @@ const MAX_CHAT = 60;
 
 /* ---------- tabs ---------- */
 function showTab(name) {
-  for (const t of ['memory', 'lab', 'brain']) {
+  for (const t of ['memory', 'lab', 'workshop', 'brain']) {
     $('tab-' + t).setAttribute('aria-selected', String(t === name));
     $(t).hidden = t !== name;
   }
@@ -268,6 +295,7 @@ function showTab(name) {
 $('tab-memory').onclick = () => showTab('memory');
 $('tab-lab').onclick = () => showTab('lab');
 $('tab-brain').onclick = () => showTab('brain');
+$('tab-workshop').onclick = () => showTab('workshop');
 
 /* ---------- chat rendering ---------- */
 function addMsg(role, text, note) {
@@ -439,6 +467,14 @@ $('say').onsubmit = async e => {
   e.preventDefault();
   const text = $('draft').value.trim();
   if (!text || S.busy) return;
+  if (WS.token && !$('tab-workshop').hidden && TEST_ASK.test(text)) {
+    addMsg('user', text); S.chat.push({ role: 'user', text, ts: Date.now() });
+    $('draft').value = ''; snap();
+    const ok = await runTests(true).catch(() => false);
+    const reply = ok ? "On it! I'm building and testing OUTLAND now. Watch the Workshop tab; I'll tell you what I find." : "I couldn't start the tests just now.";
+    addMsg('assistant', reply); S.chat.push({ role: 'assistant', text: reply, ts: Date.now() }); saveChat(); speak(reply);
+    return;
+  }
   const useClaude = brain() === 'claude';
   if (useClaude && !S.sample) { $('chatNote').textContent = 'Claude is not available here. Pick a local model in the Brain tab.'; return; }
   S.busy = true; $('send').disabled = true; $('garden').classList.add('thinking'); mood('The Gnome is thinking…');
@@ -603,6 +639,117 @@ $('train').onclick = () => {
   worker.postMessage({ text, steps, ...z });
 };
 
+/* ---------- workshop: build and test OUTLAND through smash gnome ---------- */
+const WS = { token: null, since: 0, timer: null, running: false, lines: [] };
+async function wsApi(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'X-Gnome-Token': WS.token, ...(opts.headers || {}) } });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok && r.status !== 409) throw new Error(data.error || ('server said ' + r.status));
+  return { status: r.status, data };
+}
+async function setupWorkshop() {
+  try {
+    const r = await fetch('/api/session'); if (!r.ok) return;
+    const s = await r.json(); WS.token = s.token;
+    if (!s.outland) return;
+    $('tab-workshop').hidden = false;
+    $('wsRepo').textContent = 'OUTLAND checkout: ' + s.outland;
+    if (S.wantTab === 'workshop') showTab('workshop');
+    loadHistory();
+    const cur = await wsApi('/api/outland/run?since=0');
+    if (cur.data.state === 'running') follow(); else if (cur.data.report) showReport(cur.data.report, false);
+  } catch { /* not served by smash gnome */ }
+}
+async function loadHistory() {
+  try {
+    const { data } = await wsApi('/api/outland/history');
+    const ul = $('wsHistory'); ul.replaceChildren();
+    for (const h of data.slice(0, 8)) {
+      const li = document.createElement('li'); const sp = document.createElement('span');
+      const when = h.started ? new Date(h.started * 1000).toLocaleString() : '';
+      sp.textContent = (h.ok ? 'Passed · ' : 'Failed · ') + when + ' · ' + (h.commit || '') + ' ' + (h.subject || '') + ' — ' + (h.verdict || '');
+      sp.className = h.ok ? 'ok' : 'bad'; li.append(sp); ul.append(li);
+    }
+    if (!data.length) { const li = document.createElement('li'); li.textContent = 'No runs yet.'; ul.append(li); }
+  } catch {}
+}
+function appendLog(lines) {
+  if (!lines.length) return;
+  WS.lines.push(...lines); if (WS.lines.length > 600) WS.lines.splice(0, WS.lines.length - 600);
+  const pre = $('wsLog'), atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+  pre.textContent = WS.lines.join('\n');
+  if (atEnd) pre.scrollTop = pre.scrollHeight;
+}
+async function runTests(fromChat) {
+  if (!WS.token || WS.running) return false;
+  const { status } = await wsApi('/api/outland/run', { method: 'POST', body: JSON.stringify({ build: !$('wsSkipBuild').checked }) });
+  if (status === 409) { follow(fromChat); return true; }
+  WS.lines = []; WS.since = 0; $('wsLog').textContent = ''; $('wsResult').hidden = true;
+  follow(fromChat);
+  return true;
+}
+function follow(fromChat) {
+  WS.running = true; $('wsRun').disabled = true; $('wsRun').textContent = 'Testing…';
+  $('garden').classList.add('thinking'); mood('The Gnome is testing OUTLAND…');
+  clearInterval(WS.timer);
+  WS.timer = setInterval(async () => {
+    try {
+      const { data } = await wsApi('/api/outland/run?since=' + WS.since);
+      appendLog(data.lines); WS.since = data.next;
+      if (data.state === 'done') {
+        clearInterval(WS.timer); WS.running = false;
+        $('wsRun').disabled = false; $('wsRun').textContent = 'Run tests'; $('garden').classList.remove('thinking');
+        showReport(data.report, true, fromChat); loadHistory();
+      }
+    } catch (e) { clearInterval(WS.timer); WS.running = false; $('wsRun').disabled = false; $('wsRun').textContent = 'Run tests'; $('garden').classList.remove('thinking'); appendLog(['(lost the Workshop: ' + e.message + ')']); }
+  }, 700);
+}
+function explainPrompt(r) {
+  const out = ['Explain this OUTLAND test run in plain words for the developer: what broke, the most likely cause, and the first thing to look at. Under 120 words, the way you would say it out loud. If everything passed, say so in one cheerful sentence. Only use what is below.', '',
+    'Commit ' + (r.commit || '?') + ' on ' + (r.branch || '?') + ': ' + (r.subject || ''), 'Result: ' + r.verdict];
+  for (const st of r.steps || []) if (!st.ok && st.name !== 'test') out.push('', 'Last output of the failed ' + st.name + ' step:', ...(st.tail || []).slice(-40));
+  for (const f of ((r.tests || {}).failed || []).slice(0, 4)) out.push('', 'Failed test ' + f.name + ':', String(f.output || '').slice(-2500));
+  return out.join('\n');
+}
+async function explain(r) {
+  if (brain() === 'claude' && S.sample) return (await S.sample(persona() + '\n\n' + explainPrompt(r), { cache: false })).text;
+  return localChat([{ role: 'system', content: persona() }, { role: 'user', content: explainPrompt(r) }], 400);
+}
+async function showReport(r, fresh, fromChat) {
+  if (!r) return;
+  const t = r.tests || { passed: 0, failed: [] };
+  $('wsResult').hidden = false;
+  $('wsVerdict').textContent = r.verdict; $('wsVerdict').className = r.ok ? 'ok' : 'bad';
+  $('wsPassed').textContent = t.passed || 0; $('wsFailed').textContent = (t.failed || []).length;
+  $('wsTime').textContent = r.finished && r.started ? ((r.finished - r.started) / 60).toFixed(1) : '–';
+  const ul = $('wsFailures'); ul.replaceChildren();
+  for (const f of t.failed || []) {
+    const li = document.createElement('li'), d = document.createElement('details'), sm = document.createElement('summary'), pre = document.createElement('pre');
+    sm.textContent = f.name + ' (' + f.seconds + 's)'; pre.textContent = f.output || '(no output)';
+    d.append(sm, pre); li.append(d); ul.append(li);
+  }
+  const failedStep = (r.steps || []).find(st => !st.ok && st.name !== 'test');
+  if (failedStep) {
+    const li = document.createElement('li'), d = document.createElement('details'), sm = document.createElement('summary'), pre = document.createElement('pre');
+    sm.textContent = 'Last output of the ' + failedStep.name + ' step'; pre.textContent = (failedStep.tail || []).join('\n');
+    d.append(sm, pre); li.append(d); ul.append(li);
+  }
+  $('wsExplanation').textContent = r.explanation || '';
+  if (!fresh) return;
+  let words = r.verdict;
+  if ($('wsExplain').checked) {
+    $('wsExplanation').textContent = 'The Gnome is reading the results…';
+    try { words = (await explain(r)) || r.verdict; } catch (e) { words = r.verdict + ' (I couldn\'t explain more: ' + e.message + ')'; }
+    $('wsExplanation').textContent = words;
+  } else $('wsExplanation').textContent = '';
+  if (fromChat || $('wsExplain').checked) {
+    addMsg('assistant', words); S.chat.push({ role: 'assistant', text: words, ts: Date.now() }); saveChat();
+  }
+  speak(words); mood(r.ok ? 'The Gnome is doing a little dance.' : 'The Gnome is scratching its beard.');
+}
+$('wsRun').onclick = () => runTests(false).catch(e => appendLog(['(could not start: ' + e.message + ')']));
+const TEST_ASK = /\b(run|start|kick off|do)\b[^.?!]*\b(tests?|ctest|build)\b|\btest (outland|the game)\b/i;
+
 /* ---------- voice: the Gnome speaks (tts) and listens (dictation) ---------- */
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('gnome.' + k); localStorage.setItem('gnome.' + k, v); } catch { return null; } };
 async function speak(text, voice) {
@@ -722,6 +869,7 @@ function start(d) {
   if (d.mem) $('memInput').value = d.mem;
   if (d.corpus) $('corpus').value = d.corpus;
   if (d.seed) $('seed').value = d.seed;
+  S.wantTab = d.tab;
   showTab(['lab', 'brain'].includes(d.tab) ? d.tab : 'memory');
   mood();
   connect();
@@ -738,7 +886,7 @@ async function connect() {
     $('chatNote').textContent = 'Running on your computer: chats and memories are saved in this browser.';
     $('storeStatus').textContent = 'Saved in this browser. This is separate from the copy inside Claude.';
     setupVoice(browserTTS()); setupDictation(browserDictation());
-    loadAll(); return;
+    loadAll(); setupWorkshop(); return;
   }
   (pref('brain') === 'local' ? $('brainLocal') : $('brainClaude')).checked = true; brainChanged();
   cl.use('tts').then(t => setupVoice(t || browserTTS()));

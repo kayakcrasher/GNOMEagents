@@ -82,6 +82,69 @@ def output(data):
     print(json.dumps(data, indent=2))
 
 
+def outland_command(args):
+    from app import outland_tests
+
+    if args.history:
+        output(outland_tests.history())
+        return 0
+
+    try:
+        repo = outland_tests.check_repo(args.repo or outland_tests.default_repo() or ".")
+    except ValueError as error:
+        print(error)
+        print("Point at your checkout with --repo PATH or OUTLAND_DIR=PATH.")
+        return 2
+
+    print(f"Testing OUTLAND at {repo}")
+    report = outland_tests.run(
+        repo, args.build_dir, args.jobs, build=not args.no_build,
+        on_line=None if args.quiet else print,
+    )
+    path = outland_tests.save(report)
+    print()
+    print("Gnome says:", report["verdict"])
+
+    if args.explain:
+        client = model_client()
+        if client is None:
+            print("(No model connection for --explain. Try: smash models add groq)")
+        else:
+            try:
+                answer = client.chat_json(
+                    'You explain software test results plainly. Reply as JSON: {"explanation": "..."}',
+                    outland_tests.explain_prompt(report),
+                    max_tokens=500,
+                )
+                explanation = str(answer.get("explanation", "")).strip() if isinstance(answer, dict) else ""
+                if not explanation:
+                    raise ValueError("empty explanation")
+                report["explanation"] = explanation
+                path.write_text(json.dumps(report, indent=2))
+                print()
+                print(explanation)
+            except Exception as error:  # a model problem must not hide the results
+                print(f"(Couldn't get an explanation: {error})")
+
+    if args.post:
+        try:
+            agent = worker()
+            body = f"OUTLAND {report['commit']} ({report['branch']}): {report['verdict']}"
+            if report.get("explanation"):
+                body += " " + report["explanation"]
+            agent.request("POST", "/api/agents/board", json={
+                "topic": "outland",
+                "kind": "done" if report["ok"] else "blocked",
+                "body": body[:1000],
+            })
+            print("Posted to the team board (topic: outland).")
+        except Exception as error:
+            print(f"(Couldn't post to the board: {error})")
+
+    print(f"Report: {path}")
+    return 0 if report["ok"] else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="smash",
@@ -114,6 +177,19 @@ def main(argv=None):
 
     models_cli.add_parser(commands)
 
+    outland = commands.add_parser(
+        "outland",
+        help="build and test OUTLAND, and explain the results",
+    )
+    outland.add_argument("--repo", help="OUTLAND checkout (default: $OUTLAND_DIR or ../OUTLAND)")
+    outland.add_argument("--build-dir", default="build/dev-raylib6")
+    outland.add_argument("--jobs", type=int)
+    outland.add_argument("--no-build", action="store_true", help="only run ctest")
+    outland.add_argument("--explain", action="store_true", help="have the model explain failures")
+    outland.add_argument("--post", action="store_true", help="post the result to the team board")
+    outland.add_argument("--quiet", action="store_true", help="don't stream build output")
+    outland.add_argument("--history", action="store_true", help="list recent runs")
+
     gnome = commands.add_parser(
         "gnome",
         help="open the Gnome companion on this computer (works with local models)",
@@ -122,6 +198,10 @@ def main(argv=None):
     gnome.add_argument(
         "--host", default="127.0.0.1",
         help="interface to listen on (default: this computer only)",
+    )
+    gnome.add_argument(
+        "--outland", metavar="PATH",
+        help="let the Gnome's Workshop tab build and test this OUTLAND checkout",
     )
 
     board = commands.add_parser(
@@ -146,7 +226,10 @@ def main(argv=None):
 
     if args.command == "gnome":
         from app.gnome_server import serve
-        return serve(args.host, args.port)
+        return serve(args.host, args.port, outland=args.outland)
+
+    if args.command == "outland":
+        return outland_command(args)
 
     if args.command == "doctor":
         url = os.getenv(
