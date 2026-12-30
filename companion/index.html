@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gnome</title>
+<meta name="claude:search" content="A personal gnome companion to chat with about ideas and projects, with a memory of notes it keeps. It also has a tiny character-level neural network you train in the page on your own writing and watch learn, with a live loss chart. Night-garden look: a lantern-carrying gnome, mushrooms and fireflies.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": []}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f3ecdf,#191330);--panel:light-dark(#fffaf1,#241c40);--line:light-dark(#e2d6c2,#3a2f5e);
+--ink:light-dark(#2a2040,#f4ecdc);--muted:light-dark(#6d6284,#b6abcf);
+--hat:#e0503c;--lantern:light-dark(#c98a14,#f5bf52);--moss:light-dark(#4f8a4b,#86bb7f);--you:light-dark(#efe4d2,#31285a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.05;margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:700}
+button.go{background:var(--hat);border-color:var(--hat);color:#fff}
+button:disabled{opacity:.55;cursor:wait}
+:focus-visible{outline:3px solid var(--lantern);outline-offset:2px}
+textarea,input{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
+header{max-width:1240px;margin:0 auto;padding:22px 20px 0;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:clamp(32px,5vw,46px)}
+header p{margin:0;color:var(--muted);flex:1 1 260px}
+#install{display:none}
+main{max-width:1240px;margin:0 auto;padding:18px 20px 40px}
+.stage{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px;align-items:stretch}
+.garden{background:linear-gradient(180deg,light-dark(#2b2350,#120d26),light-dark(#3e3268,#1f1840));border-radius:22px;position:relative;overflow:hidden;min-height:420px;display:flex;flex-direction:column;justify-content:flex-start}
+.garden svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.mood{position:relative;margin:16px;padding:12px 16px;border-radius:14px;background:rgba(10,6,24,.55);color:#f4ecdc;font-size:15px}
+.chat{background:var(--panel);border:1px solid var(--line);border-radius:22px;display:flex;flex-direction:column;min-height:520px;max-height:76vh}
+.voicebar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px}
+.voicebar input[type=checkbox]{width:20px;height:20px;accent-color:var(--hat)}
+.voicebar label{display:flex;gap:6px;align-items:center;margin:0;font-weight:600}
+.voicebar select{min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 8px}
+.voicebar button{min-height:36px;padding:0 12px;font-size:14px}
+.voicebar[hidden]{display:none}
+#mic{width:52px;padding:0;display:grid;place-items:center}
+#mic[hidden]{display:none}
+#mic.on{background:var(--hat);border-color:var(--hat);color:#fff}
+#mic svg{width:22px;height:22px}
+#partial{font-size:13px;color:var(--muted);padding:0 16px;min-height:0;margin:0}
+#log{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:88%;padding:11px 15px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.muse{background:var(--bg);border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:4px}
+.msg.you{background:var(--you);align-self:flex-end;border-bottom-right-radius:4px}
+.msg small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
+.empty{color:var(--muted);margin:auto;text-align:center;max-width:34ch}
+form.say{display:flex;gap:10px;padding:14px;border-top:1px solid var(--line)}
+form.say textarea{resize:none;height:52px}
+.note{font-size:13px;color:var(--muted);padding:0 16px 12px;margin:0}
+nav.tabs{display:flex;gap:8px;margin:28px 0 14px;flex-wrap:wrap}
+nav.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+section.pane{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px}
+section.pane[hidden]{display:none}
+.pane h2{font-size:32px;margin-bottom:6px}
+.pane .lead{color:var(--muted);margin:0 0 16px;max-width:70ch}
+.mems{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:8px}
+.mems li{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.mems li span{flex:1;overflow-wrap:anywhere}
+.mems li button{min-height:36px;padding:0 12px;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row > input{flex:1 1 240px}
+.lab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:8px}
+.lab textarea{height:190px;resize:vertical}
+.figs{display:flex;gap:22px;flex-wrap:wrap;margin:6px 0 10px}
+.figs div{font-size:13px;color:var(--muted)}
+.figs b{display:block;font:600 28px Fredoka,sans-serif;color:var(--ink)}
+#lossChart{width:100%;height:170px;display:block;background:var(--bg);border-radius:12px;border:1px solid var(--line)}
+#babble{min-height:120px;padding:14px;border-radius:12px;background:var(--bg);border:1px dashed var(--line);white-space:pre-wrap;font-family:ui-monospace,Menlo,monospace;font-size:14px;overflow-wrap:anywhere}
+label{font-weight:700;font-size:14px;display:block;margin:12px 0 6px}
+input[type=range]{padding:0;accent-color:var(--hat)}
+.status{font-size:14px;color:var(--muted);margin:8px 0 0}
+@media(max-width:860px){.stage,.lab{grid-template-columns:minmax(0,1fr)}.garden{min-height:300px}.chat{max-height:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.fly{animation:drift 6s ease-in-out infinite}
+.fly:nth-child(2n){animation-duration:8s;animation-delay:-3s}
+@keyframes drift{50%{transform:translate(8px,-14px);opacity:.35}}
+.glow{transition:opacity .4s}
+.gnome{transform-box:fill-box;transform-origin:50% 100%;animation:breathe 4s ease-in-out infinite}
+@keyframes breathe{50%{transform:scaleY(1.015)}}
+.eyes{transform-box:fill-box;transform-origin:center;animation:blink 5s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+.mouth{transform-box:fill-box;transform-origin:center}
+.talking .mouth{animation:talk .28s ease-in-out infinite alternate}
+@keyframes talk{to{transform:scaleY(2.6)}}
+.thinking .glow{animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Gnome</h1>
+  <p>Your gnome companion for ideas and projects. It remembers what you tell it, and has a tiny brain you train yourself.</p>
+  <button id="install" type="button">Install as app</button>
+</header>
+
+<main>
+  <div class="stage">
+    <div class="garden" id="garden" aria-label="The Gnome Gnome in a night garden, holding a lantern">
+      <svg viewBox="0 0 400 460" overflow="visible" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+        <defs>
+          <radialGradient id="lg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd57a" stop-opacity=".95"/><stop offset="1" stop-color="#ffd57a" stop-opacity="0"/></radialGradient>
+        </defs>
+        <circle cx="330" cy="70" r="26" fill="#f4ecdc" opacity=".85"/>
+        <g fill="#ffe7a3">
+          <circle class="fly" cx="70" cy="120" r="2.6"/><circle class="fly" cx="120" cy="200" r="2"/>
+          <circle class="fly" cx="300" cy="170" r="2.4"/><circle class="fly" cx="350" cy="250" r="2"/>
+          <circle class="fly" cx="40" cy="260" r="2.2"/><circle class="fly" cx="250" cy="110" r="1.8"/>
+        </g>
+        <path d="M-400 385 Q-150 350 0 395 Q100 360 200 380 T400 370 Q600 350 800 380 V460 H-400Z" fill="#2a4a3a"/>
+        <path d="M-400 415 Q-200 395 0 420 Q120 395 240 412 T400 405 Q600 390 800 415 V460 H-400Z" fill="#1d3529"/>
+        <!-- mushrooms -->
+        <rect x="52" y="372" width="12" height="30" rx="5" fill="#efe3cf"/><path d="M34 378 Q58 342 82 378Z" fill="#e0503c"/>
+        <circle cx="50" cy="368" r="3.5" fill="#fff"/><circle cx="64" cy="362" r="3" fill="#fff"/>
+        <rect x="352" y="384" width="9" height="22" rx="4" fill="#efe3cf"/><path d="M338 389 Q356 362 374 389Z" fill="#c9a0ff"/>
+        <!-- gnome -->
+        <g class="gnome">
+          <ellipse cx="200" cy="402" rx="84" ry="10" fill="#000" opacity=".28"/>
+          <ellipse cx="174" cy="396" rx="24" ry="12" fill="#5b3a22"/><ellipse cx="226" cy="396" rx="24" ry="12" fill="#5b3a22"/>
+          <path d="M148 306 Q200 286 252 306 L264 388 Q200 402 136 388Z" fill="#3f63b8"/>
+          <path d="M200 300 L200 392" stroke="#34529a" stroke-width="3"/>
+          <rect x="140" y="352" width="120" height="13" rx="6" fill="#2b2140"/>
+          <rect x="189" y="349" width="22" height="19" rx="4" fill="none" stroke="#f5bf52" stroke-width="4"/>
+          <path d="M152 314 Q150 340 168 350" stroke="#3f63b8" stroke-width="20" stroke-linecap="round" fill="none"/>
+          <circle cx="172" cy="350" r="11" fill="#f6c8a8"/>
+          <path d="M138 250 Q128 304 152 338 Q164 360 180 351 Q190 372 200 360 Q210 372 220 351 Q236 360 248 338 Q272 304 262 250Z" fill="#fbf7ef"/>
+          <path d="M158 300 Q170 330 186 336 M242 300 Q230 330 214 336" stroke="#e8e0d0" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <ellipse cx="200" cy="244" rx="52" ry="40" fill="#f6c8a8"/>
+          <circle cx="160" cy="258" r="10" fill="#f28b82" opacity=".5"/><circle cx="240" cy="258" r="10" fill="#f28b82" opacity=".5"/>
+          <g class="eyes">
+            <circle cx="180" cy="243" r="7" fill="#2a2040"/><circle cx="182.6" cy="240.4" r="2.4" fill="#fff"/>
+            <circle cx="220" cy="243" r="7" fill="#2a2040"/><circle cx="222.6" cy="240.4" r="2.4" fill="#fff"/>
+          </g>
+          <ellipse class="mouth" cx="200" cy="286" rx="8" ry="3" fill="#8a3b3b"/>
+          <path d="M200 272 Q182 266 168 276 Q176 290 192 284 Q198 282 200 278 Q202 282 208 284 Q224 290 232 276 Q218 266 200 272Z" fill="#fbf7ef"/>
+          <circle cx="200" cy="262" r="15" fill="#ef9a85"/><circle cx="195" cy="257" r="4" fill="#fff" opacity=".55"/>
+          <g transform="translate(0 -16)">
+          <path d="M142 236 Q148 150 188 96 Q204 72 236 50 Q224 92 230 132 Q242 192 258 236 Q200 222 142 236Z" fill="#e0443a"/>
+          <path d="M214 82 Q226 130 236 190 Q244 214 256 234 Q246 236 240 234 Q226 170 214 82Z" fill="#c2352c" opacity=".7"/>
+          <path d="M138 232 Q200 212 262 232 Q266 244 260 252 Q200 232 140 252 Q133 243 138 232Z" fill="#c2352c"/>
+          </g>
+          <path d="M256 310 Q272 318 286 326" stroke="#3f63b8" stroke-width="20" stroke-linecap="round" fill="none"/>
+          <circle cx="290" cy="328" r="11" fill="#f6c8a8"/>
+          <line x1="290" y1="334" x2="290" y2="346" stroke="#5a3a24" stroke-width="3"/>
+          <circle class="glow" cx="290" cy="364" r="46" fill="url(#lg)"/>
+          <rect x="278" y="346" width="24" height="32" rx="6" fill="#ffd57a" stroke="#5a3a24" stroke-width="3"/>
+          <rect x="274" y="342" width="32" height="6" rx="3" fill="#5a3a24"/><rect x="274" y="376" width="32" height="6" rx="3" fill="#5a3a24"/>
+        </g>
+      </svg>
+      <p class="mood" id="mood">The Gnome is lighting the lantern…</p>
+    </div>
+
+    <div class="chat">
+      <div class="voicebar" id="voicebar" hidden>
+        <label><input type="checkbox" id="speakOn" checked> Gnome speaks replies</label>
+        <label>Voice <select id="voice"><option value="rounded">Rounded</option><option value="buttery">Buttery</option><option value="airy">Airy</option><option value="glassy">Glassy</option></select></label>
+        <button type="button" id="stopTalk" hidden>Stop talking</button>
+      </div>
+      <div id="log" aria-live="polite"><p class="empty" id="empty">Say hello, share an idea, or ask the Gnome to help you think something through.</p></div>
+      <form class="say" id="say">
+        <textarea id="draft" placeholder="Tell the Gnome something…" aria-label="Message to the Gnome"></textarea>
+        <button type="button" id="mic" hidden aria-label="Talk to the Gnome" title="Talk to the Gnome"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button class="go" id="send" type="submit">Send</button>
+      </form>
+      <p id="partial" aria-live="polite"></p>
+      <p class="note" id="chatNote">Chats and memories are saved privately to your account.</p>
+    </div>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-memory" aria-selected="true" aria-controls="memory">What the Gnome remembers</button>
+    <button type="button" role="tab" id="tab-lab" aria-selected="false" aria-controls="lab">Tiny brain lab</button>
+  </nav>
+
+  <section class="pane" id="memory" role="tabpanel" aria-labelledby="tab-memory">
+    <h2>What the Gnome remembers</h2>
+    <p class="lead">The Gnome reads these notes before every reply. It can add one itself when you tell it something worth keeping, and you can add or forget anything here.</p>
+    <form class="row" id="memForm">
+      <input id="memInput" placeholder="For example: I like gnome-themed names for my projects" aria-label="New memory">
+      <button type="submit">Remember</button>
+    </form>
+    <ul class="mems" id="mems"></ul>
+    <p class="status" id="memStatus"></p>
+  </section>
+
+  <section class="pane" id="lab" role="tabpanel" aria-labelledby="tab-lab" hidden>
+    <h2>Tiny brain lab</h2>
+    <p class="lead">The Gnome's tiny brain: a small neural network you train yourself. It learns to write one letter at a time. It reads the last few characters and guesses the next; a bigger brain reads further back and has more parameters, and trains more slowly. Train it only on your own writing: the Gnome's Claude replies are never used to train it. The Gnome can ask it for a line of babble when you want a strange spark.</p>
+    <div class="lab">
+      <div>
+        <label for="corpus">Your writing to learn from</label>
+        <textarea id="corpus" placeholder="Paste your own notes, poems, project ideas or journal entries. A few thousand characters is plenty."></textarea>
+        <div class="row" style="margin-top:10px">
+          <button type="button" id="useMems">Add my memories</button>
+          <label for="size" style="margin:0">Brain size</label>
+          <select id="size"><option value="tiny" selected>Tiny</option><option value="small">Small</option><option value="big">Bigger</option></select>
+          <label for="steps" style="margin:0">Training steps</label>
+          <select id="steps"><option>1000</option><option selected>3000</option><option>8000</option><option>20000</option></select>
+          <button type="button" class="go" id="train">Train the tiny brain</button>
+        </div>
+        <p class="status" id="trainStatus">Not trained yet.</p>
+      </div>
+      <div>
+        <div class="figs">
+          <div><b id="figParams">0</b>parameters</div>
+          <div><b id="figLoss">–</b>loss now</div>
+          <div><b id="figBase">–</b>random guessing</div>
+        </div>
+        <svg id="lossChart" role="img" aria-label="Training loss over steps"></svg>
+        <label for="seed">Start it off with</label>
+        <div class="row">
+          <input id="seed" value="the gnome " aria-label="Seed text">
+          <button type="button" id="gen">Babble</button>
+          <button type="button" id="hear" hidden>Hear it</button>
+        </div>
+        <label for="temp">Wildness <span id="tempVal">0.8</span></label>
+        <input type="range" id="temp" min="0.2" max="1.6" step="0.1" value="0.8">
+        <div id="babble" aria-live="polite">Train it first, then press Babble.</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const S = { uid: null, db: null, sample: null, mems: [], chat: [], model: null, busy: false };
+const MAX_CHAT = 60;
+
+/* ---------- tabs ---------- */
+function showTab(name) {
+  for (const t of ['memory', 'lab']) {
+    $('tab-' + t).setAttribute('aria-selected', String(t === name));
+    $(t).hidden = t !== name;
+  }
+  S.tab = name; snap();
+}
+$('tab-memory').onclick = () => showTab('memory');
+$('tab-lab').onclick = () => showTab('lab');
+
+/* ---------- chat rendering ---------- */
+function addMsg(role, text, note) {
+  $('empty')?.remove();
+  const d = document.createElement('div');
+  d.className = 'msg ' + (role === 'user' ? 'you' : 'muse');
+  d.textContent = text;
+  if (note) { const s = document.createElement('small'); s.textContent = note; d.append(s); }
+  $('log').append(d); $('log').scrollTop = $('log').scrollHeight;
+  return d;
+}
+function renderChat() {
+  $('log').replaceChildren();
+  if (!S.chat.length) {
+    const p = document.createElement('p'); p.className = 'empty'; p.id = 'empty';
+    p.textContent = 'Say hello, share an idea, or ask the Gnome to help you think something through.';
+    $('log').append(p);
+  }
+  for (const m of S.chat) addMsg(m.role, m.text);
+}
+const MOODS = ['The Gnome is polishing the lantern.', 'The Gnome is listening to the mushrooms.', 'The Gnome is counting fireflies.', 'The Gnome is humming an old garden tune.'];
+function mood(t) { $('mood').textContent = t || MOODS[Math.floor(Math.random() * MOODS.length)]; }
+
+/* ---------- memories ---------- */
+function memRef() { return S.db.doc('data/users/' + S.uid + '/profile').collection('memories'); }
+function renderMems() {
+  const ul = $('mems'); ul.replaceChildren();
+  for (const m of S.mems) {
+    const li = document.createElement('li');
+    const sp = document.createElement('span'); sp.textContent = m.text;
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Forget';
+    b.setAttribute('aria-label', 'Forget: ' + m.text);
+    b.onclick = () => forget(m.id);
+    li.append(sp, b); ul.append(li);
+  }
+  $('memStatus').textContent = S.mems.length ? '' : (S.db ? 'Nothing remembered yet.' : 'Sign in to Claude to keep memories.');
+}
+async function remember(text) {
+  text = String(text || '').trim().slice(0, 300);
+  if (!text) throw new Error('empty note');
+  if (!S.db || !S.uid) throw new Error('memory is not available right now');
+  if (S.mems.length >= 200) throw new Error('memory is full; forget something first');
+  await memRef().add({ text, ts: Date.now() });
+  return { saved: text };
+}
+async function forget(id) {
+  try { await memRef().doc(id).delete(); } catch (e) { $('memStatus').textContent = 'Could not forget that: ' + (e.message || e.code); }
+}
+$('memForm').onsubmit = async e => {
+  e.preventDefault();
+  try { await remember($('memInput').value); $('memInput').value = ''; snap(); }
+  catch (err) { $('memStatus').textContent = 'Not saved: ' + err.message; }
+};
+
+/* ---------- the Gnome ---------- */
+function persona() {
+  const notes = S.mems.map(m => '- ' + m.text).join('\n') || '(none yet)';
+  return `You are the Gnome: a warm, witty garden gnome who lives in a lantern-lit night garden and is this person's personal creative companion. They build playful, gnome-themed software and side projects, and they come to you to think out loud, get unstuck, brainstorm names and ideas, and have fun.
+
+How you talk: friendly, a little whimsical, never syrupy. Keep replies short (under 120 words) unless they ask for more; your replies may be read aloud, so write the way you'd speak and skip lists, tables and code unless asked. Be genuinely useful: offer one concrete idea, a sharper question, or a next step. Small garden flourishes are welcome; don't overdo them.
+
+Tools: call remember when they share something lasting about themselves, their projects or their preferences that would help in future chats (one short sentence, in third person). Don't remember small talk. Call tiny_brain only when they ask for babble, a random spark, or to hear from the tiny brain; quote what it says and have fun with it, since it is a very small model trained on their own writing.
+
+You only know what is in this conversation and these notes. Never claim to have done anything outside this page.
+
+What you remember about them:
+${notes}`;
+}
+const tools = [
+  { name: 'remember', description: 'Save one short lasting note about the person (a project, a preference, a goal).',
+    inputSchema: { type: 'object', properties: { note: { type: 'string' } }, required: ['note'] },
+    execute: async ({ note }) => remember(note) },
+  { name: 'tiny_brain', description: "Ask the person's tiny brain (a tiny character-level model trained on their own writing) to babble from a starting phrase.",
+    inputSchema: { type: 'object', properties: { start: { type: 'string' } } },
+    execute: async ({ start }) => {
+      if (!S.model) return { error: 'The tiny brain has not been trained yet. Suggest the Tiny brain lab tab.' };
+      return { babble: generate(S.model, start || 'the ', 160, 0.9) };
+    } }
+];
+async function saveChat() {
+  if (!S.db || !S.uid) return;
+  try { await S.db.doc('data/users/' + S.uid + '/chat').set({ messages: S.chat.slice(-MAX_CHAT) }); }
+  catch (e) { $('chatNote').textContent = 'This chat could not be saved: ' + (e.message || e.code); }
+}
+$('say').onsubmit = async e => {
+  e.preventDefault();
+  const text = $('draft').value.trim();
+  if (!text || S.busy) return;
+  if (!S.sample) { $('chatNote').textContent = 'The Gnome can only talk inside Claude, with your permission. Open this page in Claude to chat.'; return; }
+  S.busy = true; $('send').disabled = true; $('garden').classList.add('thinking'); mood('The Gnome is thinking…');
+  addMsg('user', text); S.chat.push({ role: 'user', text, ts: Date.now() });
+  $('draft').value = ''; snap();
+  const bubble = addMsg('muse', '…');
+  const history = S.chat.slice(-20).map(m => ({ role: m.role, content: m.text }));
+  const input = [{ role: 'user', content: persona() + '\n\nThe conversation starts now. Reply to their messages.' }, { role: 'assistant', content: 'Lantern lit. Ready.' }, ...history];
+  try {
+    const r = await S.sample(input, { tools, cache: false, onText: ({ text: t }) => { bubble.textContent = t; $('log').scrollTop = $('log').scrollHeight; } });
+    bubble.textContent = r.text || '(the Gnome is quiet)';
+    speak(r.text);
+    S.chat.push({ role: 'assistant', text: r.text || '', ts: Date.now() });
+    await saveChat(); mood();
+  } catch (err) {
+    S.chat.pop(); bubble.remove();
+    $('draft').value = text;
+    const msg = err.code === 'not_granted' ? 'The Gnome needs your permission to use Claude.'
+      : err.code === 'rate_limited' ? 'The Gnome is resting for a moment. Try again shortly.'
+      : 'The Gnome could not answer: ' + (err.message || err.code);
+    $('chatNote').textContent = msg; mood('The lantern flickered.');
+  } finally {
+    S.busy = false; $('send').disabled = false; $('garden').classList.remove('thinking');
+  }
+};
+$('draft').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('say').requestSubmit(); } });
+
+/* ---------- tiny brain: a char-level MLP, trained in a worker ---------- */
+const SIZES = { tiny: { C: 4, E: 10, H: 96 }, small: { C: 6, E: 16, H: 192 }, big: { C: 8, E: 24, H: 256 } };
+const workerSrc = `
+function randn(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+onmessage=({data:{text,steps,C,E,H}})=>{
+  const vocab=[...new Set(text)].sort().join(''),V=vocab.length,idx={};[...vocab].forEach((c,i)=>idx[c]=i);
+  const ids=Int32Array.from([...text],c=>idx[c]);
+  const emb=new Float32Array(V*E).map(randn),W1=new Float32Array(C*E*H).map(()=>randn()*(5/3)/Math.sqrt(C*E)),b1=new Float32Array(H),
+        W2=new Float32Array(H*V).map(()=>randn()*0.05),b2=new Float32Array(V);
+  const gE=new Float32Array(V*E),gW1=new Float32Array(C*E*H),gb1=new Float32Array(H),gW2=new Float32Array(H*V),gb2=new Float32Array(V);
+  const xe=new Float32Array(C*E),h=new Float32Array(H),p=new Float32Array(V),dh=new Float32Array(H),ctx=new Int32Array(C);
+  const B=32,n=ids.length-C;let avg=Math.log(V),losses=[];
+  for(let s=1;s<=steps;s++){
+    gE.fill(0);gW1.fill(0);gb1.fill(0);gW2.fill(0);gb2.fill(0);let loss=0;
+    for(let b=0;b<B;b++){
+      const i=Math.floor(Math.random()*n);for(let c=0;c<C;c++){ctx[c]=ids[i+c];for(let e=0;e<E;e++)xe[c*E+e]=emb[ctx[c]*E+e]}
+      const y=ids[i+C];
+      for(let j=0;j<H;j++){let a=b1[j];for(let k=0;k<C*E;k++)a+=xe[k]*W1[k*H+j];h[j]=Math.tanh(a)}
+      let mx=-1e9;for(let v=0;v<V;v++){let a=b2[v];for(let j=0;j<H;j++)a+=h[j]*W2[j*V+v];p[v]=a;if(a>mx)mx=a}
+      let z=0;for(let v=0;v<V;v++){p[v]=Math.exp(p[v]-mx);z+=p[v]}for(let v=0;v<V;v++)p[v]/=z;
+      loss-=Math.log(p[y]+1e-9);p[y]-=1;
+      dh.fill(0);for(let j=0;j<H;j++){for(let v=0;v<V;v++){gW2[j*V+v]+=h[j]*p[v];dh[j]+=p[v]*W2[j*V+v]}}
+      for(let v=0;v<V;v++)gb2[v]+=p[v];
+      for(let j=0;j<H;j++){const d=dh[j]*(1-h[j]*h[j]);gb1[j]+=d;for(let k=0;k<C*E;k++){gW1[k*H+j]+=xe[k]*d;gE[ctx[Math.floor(k/E)]*E+k%E]+=W1[k*H+j]*d}}
+    }
+    const lr=(s<steps*0.7?0.15:0.05)*(96/H)**0.5/B;
+    for(const [w,g] of [[emb,gE],[W1,gW1],[b1,gb1],[W2,gW2],[b2,gb2]])for(let k=0;k<w.length;k++)w[k]-=lr*g[k];
+    avg=0.97*avg+0.03*(loss/B);
+    if(s%50===0||s===steps){losses.push([s,avg]);postMessage({progress:s,loss:avg})}
+  }
+  postMessage({done:true,model:{vocab,C,E,H,emb,W1,b1,W2,b2,losses,steps,chars:text.length,ts:Date.now()}});
+};`;
+function paramCount(V, z) { return V * z.E + z.C * z.E * z.H + z.H + z.H * V + V; }
+// Saved weights are 8-bit (one scale per tensor) so even the bigger brain fits in one document.
+const TENSORS = ['emb', 'W1', 'b1', 'W2', 'b2'];
+function pack(m) {
+  const q = {};
+  for (const k of TENSORS) {
+    const a = m[k]; let mx = 0; for (const x of a) mx = Math.max(mx, Math.abs(x));
+    const sc = mx / 127 || 1, bytes = new Uint8Array(a.length);
+    for (let i = 0; i < a.length; i++) bytes[i] = (Math.round(a[i] / sc) + 128) & 255;
+    let bin = ''; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    q[k] = { s: sc, b: btoa(bin) };
+  }
+  const { vocab, C, E, H, losses, steps, chars, ts } = m;
+  return { v: 2, vocab, C, E, H, losses: losses.flat(), steps, chars, ts, q };
+}
+function unpack(d) {
+  const m = { vocab: String(d.vocab), C: d.C, E: d.E, H: d.H, steps: d.steps, chars: d.chars, ts: d.ts, losses: [] };
+  for (let i = 0; i + 1 < (d.losses || []).length; i += 2) m.losses.push([d.losses[i], d.losses[i + 1]]);
+  for (const k of TENSORS) {
+    const bin = atob(d.q[k].b), a = new Float32Array(bin.length);
+    for (let i = 0; i < bin.length; i++) a[i] = (bin.charCodeAt(i) - 128) * d.q[k].s;
+    m[k] = a;
+  }
+  return m;
+}
+function generate(m, start, len, temp) {
+  const V = m.vocab.length, idx = {}; [...m.vocab].forEach((c, i) => idx[c] = i);
+  const sp = idx[' '] ?? 0;
+  let ctx = [...String(start)].slice(-m.C).map(c => idx[c] ?? sp);
+  while (ctx.length < m.C) ctx.unshift(sp);
+  let out = String(start);
+  const h = new Float32Array(m.H), lg = new Float32Array(V);
+  for (let t = 0; t < len; t++) {
+    for (let j = 0; j < m.H; j++) { let a = m.b1[j]; for (let c = 0; c < m.C; c++) for (let e = 0; e < m.E; e++) a += m.emb[ctx[c] * m.E + e] * m.W1[(c * m.E + e) * m.H + j]; h[j] = Math.tanh(a); }
+    let mx = -1e9; for (let v = 0; v < V; v++) { let a = m.b2[v]; for (let j = 0; j < m.H; j++) a += h[j] * m.W2[j * V + v]; lg[v] = a / temp; if (lg[v] > mx) mx = lg[v]; }
+    let z = 0; for (let v = 0; v < V; v++) { lg[v] = Math.exp(lg[v] - mx); z += lg[v]; }
+    let r = Math.random() * z, pick = V - 1; for (let v = 0; v < V; v++) { r -= lg[v]; if (r <= 0) { pick = v; break; } }
+    out += m.vocab[pick]; ctx = [...ctx.slice(1), pick];
+  }
+  return out;
+}
+function drawLoss(points, base) {
+  const svg = $('lossChart'), w = svg.clientWidth || 400, h = svg.clientHeight || 170, pad = 28;
+  if (!points.length) { svg.replaceChildren(); return; }
+  const maxS = points[points.length - 1][0], maxL = Math.max(base, ...points.map(p => p[1])), minL = Math.min(...points.map(p => p[1])) * 0.9;
+  const X = s => pad + (s / maxS) * (w - pad - 10), Y = l => 10 + (1 - (l - minL) / (maxL - minL || 1)) * (h - pad - 10);
+  const line = points.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ');
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.innerHTML = `<line x1="${pad}" x2="${w - 10}" y1="${Y(base)}" y2="${Y(base)}" stroke="var(--muted)" stroke-dasharray="4 4"/>
+    <text x="${w - 12}" y="${Y(base) + 16}" text-anchor="end" font-size="12" fill="var(--muted)">random guessing</text>
+    <polyline points="${line}" fill="none" stroke="var(--hat)" stroke-width="3" stroke-linejoin="round"/>
+    <text x="${pad}" y="${h - 8}" font-size="12" fill="var(--muted)">0</text>
+    <text x="${w - 10}" y="${h - 8}" text-anchor="end" font-size="12" fill="var(--muted)">${maxS} steps</text>`;
+}
+function showModel(m) {
+  $('figParams').textContent = paramCount(m.vocab.length, m).toLocaleString();
+  $('figBase').textContent = Math.log(m.vocab.length).toFixed(2);
+  const last = m.losses[m.losses.length - 1];
+  $('figLoss').textContent = last ? last[1].toFixed(2) : '–';
+  drawLoss(m.losses, Math.log(m.vocab.length));
+  $('trainStatus').textContent = `Trained for ${m.steps.toLocaleString()} steps on ${m.chars.toLocaleString()} characters of your writing.`;
+}
+new ResizeObserver(() => { if (S.model) drawLoss(S.model.losses, Math.log(S.model.vocab.length)); }).observe($('lossChart'));
+$('temp').oninput = () => { $('tempVal').textContent = $('temp').value; };
+$('gen').onclick = () => {
+  $('babble').textContent = S.model ? generate(S.model, $('seed').value || ' ', 220, +$('temp').value) : 'Train it first, then press Babble.';
+};
+$('useMems').onclick = () => {
+  if (!S.mems.length) { $('trainStatus').textContent = 'No memories to add yet.'; return; }
+  $('corpus').value = ($('corpus').value.trim() + '\n' + S.mems.map(m => m.text).join('\n')).trim(); snap();
+};
+let worker = null;
+$('train').onclick = () => {
+  const text = $('corpus').value.replace(/\r/g, '');
+  if (text.length < 300) { $('trainStatus').textContent = 'Give it at least 300 characters of your own writing (more is better).'; return; }
+  if (text.length > 120000) { $('trainStatus').textContent = 'That is a lot! Keep it under 120,000 characters.'; return; }
+  worker?.terminate();
+  worker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' })));
+  const steps = +$('steps').value, z = SIZES[$('size').value] || SIZES.tiny, V = new Set(text).size, base = Math.log(V), pts = [];
+  $('figParams').textContent = paramCount(V, z).toLocaleString(); $('figBase').textContent = base.toFixed(2);
+  $('train').disabled = true; $('trainStatus').textContent = 'Training…';
+  worker.onmessage = async ({ data }) => {
+    if (data.progress) {
+      pts.push([data.progress, data.loss]); $('figLoss').textContent = data.loss.toFixed(2);
+      $('trainStatus').textContent = `Training… step ${data.progress.toLocaleString()} of ${steps.toLocaleString()}`;
+      if (data.progress % 250 === 0) drawLoss(pts, base);
+    }
+    if (data.done) {
+      S.model = data.model; showModel(S.model); $('train').disabled = false; worker.terminate();
+      if (S.db && S.uid) {
+        try {
+          await S.db.doc('data/users/' + S.uid + '/tinybrain').set(pack(S.model));
+          await S.db.doc('data/users/' + S.uid + '/corpus').set({ text: text.slice(0, 120000) });
+          $('trainStatus').textContent += ' Saved.';
+        }
+        catch (e) { $('trainStatus').textContent += ' (Could not save it: ' + (e.message || e.code) + '.)'; }
+      }
+    }
+  };
+  worker.onerror = e => { $('train').disabled = false; $('trainStatus').textContent = 'Training stopped: ' + e.message; };
+  worker.postMessage({ text, steps, ...z });
+};
+
+/* ---------- voice: the Gnome speaks (tts) and listens (dictation) ---------- */
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('gnome.' + k); localStorage.setItem('gnome.' + k, v); } catch { return null; } };
+async function speak(text, voice) {
+  if (!S.tts || !text || (!voice && !$('speakOn').checked)) return;
+  try { await S.tts.speak(String(text).slice(0, 2000), { voice: voice || $('voice').value, language: 'en' }); }
+  catch (e) {
+    if (e.code === 'not_granted' || e.code === 'unavailable') { S.tts = null; $('voicebar').hidden = true; $('hear').hidden = true; }
+    else if (e.code === 'rate_limited') $('chatNote').textContent = 'The Gnome needs to rest its voice for a bit.';
+  }
+}
+function setupVoice(t) {
+  S.tts = t; if (!t) return;
+  $('voicebar').hidden = false; $('hear').hidden = false;
+  const v = pref('voice'); if (v) $('voice').value = v;
+  if (pref('speak') === '0') $('speakOn').checked = false;
+  $('voice').onchange = () => pref('voice', $('voice').value);
+  $('speakOn').onchange = () => { pref('speak', $('speakOn').checked ? '1' : '0'); if (!$('speakOn').checked) t.stop().catch(() => {}); };
+  $('stopTalk').onclick = () => t.stop().catch(() => {});
+  t.onState(({ state }) => {
+    $('garden').classList.toggle('talking', state === 'speaking');
+    $('stopTalk').hidden = state === 'idle';
+  });
+}
+$('hear').onclick = () => { const b = $('babble').textContent; if (S.model && b) speak(b, 'glassy'); };
+function setupDictation(d) {
+  S.dict = d; if (!d) return;
+  $('mic').hidden = false;
+  let sendWhenDone = false;
+  $('mic').onclick = () => {
+    if (d.active()) { sendWhenDone = true; d.stop().catch(() => {}); return; }
+    S.tts?.stop().catch(() => {});
+    sendWhenDone = true;
+    d.start().catch(e => {
+      sendWhenDone = false;
+      if (e.code === 'not_granted' || e.code === 'unavailable') { $('mic').hidden = true; $('chatNote').textContent = 'Voice input is off; you can still type.'; }
+      else if (e.code !== 'stopped') $('chatNote').textContent = 'The Gnome could not hear you: ' + (e.message || e.code);
+    });
+  };
+  d.onPartial(({ text }) => { $('partial').textContent = text; });
+  d.onFinal(({ text }) => { const f = $('draft'); f.value = f.value ? f.value + text : text.trimStart(); $('partial').textContent = ''; snap(); });
+  d.onState(({ state, reason }) => {
+    const on = state !== 'idle';
+    $('mic').classList.toggle('on', on);
+    $('mic').setAttribute('aria-label', on ? 'Stop and send' : 'Talk to the Gnome');
+    if (on) mood('The Gnome is listening…');
+    if (state === 'idle') {
+      $('partial').textContent = '';
+      if (sendWhenDone && (reason === 'stopped' || reason === 'viewer_stopped') && $('draft').value.trim()) $('say').requestSubmit();
+      else if (!S.busy) mood();
+      sendWhenDone = false;
+    }
+  });
+}
+
+/* ---------- reload-safe drafts ---------- */
+function snap() { window.claude?.hot?.snapshot?.(() => ({ draft: $('draft').value, mem: $('memInput').value, corpus: $('corpus').value, seed: $('seed').value, tab: S.tab || 'memory' })); }
+for (const id of ['draft', 'memInput', 'corpus', 'seed']) $(id).addEventListener('input', snap);
+function start(d) {
+  d = d || {};
+  if (d.draft) $('draft').value = d.draft;
+  if (d.mem) $('memInput').value = d.mem;
+  if (d.corpus) $('corpus').value = d.corpus;
+  if (d.seed) $('seed').value = d.seed;
+  showTab(d.tab === 'lab' ? 'lab' : 'memory');
+  mood();
+  connect();
+}
+
+/* ---------- capabilities ---------- */
+async function connect() {
+  const cl = window.claude;
+  if (!cl?.use) { $('chatNote').textContent = 'Open this page in Claude to chat with the Gnome and keep memories.'; renderMems(); return; }
+  cl.use('tts').then(setupVoice);
+  cl.use('dictation').then(setupDictation);
+  cl.use('sample').then(s => { S.sample = s; if (!s) $('chatNote').textContent = 'The Gnome cannot talk in this view.'; });
+  cl.use('desktop').then(async dk => {
+    if (dk?.app?.dock) dk.app.dock.setIcon(icon()).catch(() => {});
+    const st = await dk?.install?.state?.().catch(() => 'unavailable');
+    if (st === 'available' || (st === 'installed' && dk.install.open)) {
+      const b = $('install'); b.style.display = 'inline-flex'; b.style.alignItems = 'center';
+      b.textContent = st === 'installed' ? 'Open app' : 'Install as app';
+      b.onclick = () => (st === 'installed' ? dk.install.open() : dk.install.request()).catch(() => {});
+    }
+  });
+  const [db, user] = await Promise.all([cl.use('db'), cl.use('user')]);
+  const uid = await user?.id?.();
+  if (!db || !uid) { $('chatNote').textContent = 'Sign in to Claude to save chats and memories.'; renderMems(); return; }
+  S.db = db; S.uid = uid;
+  const timer = setTimeout(() => { $('memStatus').textContent = 'Your memories are taking a while to load…'; }, 10000);
+  memRef().orderBy('ts').onSnapshot(q => {
+    if (!q.metadata.fromCache) clearTimeout(timer);
+    S.mems = q.docs.map(d => ({ id: d.id, text: String(d.data().text || '') }));
+    renderMems();
+  }, e => { clearTimeout(timer); $('memStatus').textContent = 'Memories unavailable: ' + (e.message || e.code); });
+  db.doc('data/users/' + uid + '/chat').get().then(s => {
+    if (s.exists && !S.chat.length) { S.chat = (s.data().messages || []).map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text || ''), ts: m.ts })); renderChat(); }
+  }).catch(() => {});
+  db.doc('data/users/' + uid + '/tinybrain').get().then(s => {
+    if (!s.exists || s.data().v !== 2) return;
+    S.model = unpack(s.data()); showModel(S.model);
+    const size = Object.keys(SIZES).find(k => SIZES[k].H === S.model.H); if (size) $('size').value = size;
+  }).catch(() => {});
+  db.doc('data/users/' + uid + '/corpus').get().then(s => {
+    if (s.exists && !$('corpus').value) $('corpus').value = String(s.data().text || '');
+  }).catch(() => {});
+}
+function icon() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#191330'; g.beginPath(); g.roundRect(0, 0, 256, 256, 56); g.fill();
+  g.fillStyle = '#f6f1e8'; g.beginPath(); g.moveTo(70, 150); g.quadraticCurveTo(128, 250, 186, 150); g.fill();
+  g.fillStyle = '#f2c4a4'; g.beginPath(); g.ellipse(128, 148, 44, 34, 0, 0, 7); g.fill();
+  g.fillStyle = '#e9967a'; g.beginPath(); g.arc(128, 162, 14, 0, 7); g.fill();
+  g.fillStyle = '#e0503c'; g.beginPath(); g.moveTo(66, 136); g.quadraticCurveTo(128, 104, 190, 136); g.lineTo(140, 28); g.quadraticCurveTo(110, 60, 66, 136); g.fill();
+  g.fillStyle = '#ffd57a'; g.beginPath(); g.arc(200, 70, 12, 0, 7); g.fill();
+  return c.toDataURL('image/png');
+}
+
+renderMems();
+const hot = window.claude?.hot;
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+}
+</script>
+</body>
+</html>
