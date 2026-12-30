@@ -65,42 +65,27 @@ def submit_workflow_approval(worker, job, workflow):
     return proposal_id
 
 
-def submit_lead_proposal(worker, job, analysis):
-    """File a Leadkeeper agent's drafted reply for human approval."""
 
-    if job.get("kind") != "lead:process":
-        raise WorkflowApprovalError(
-            "Unsupported approval workflow"
-        )
+def submit_gnome_proposal(worker, job, proposal, result):
+    """File a gnome's proposal for human approval in GNOMEbusiness."""
 
-    if not isinstance(analysis, dict) or "draft_reply" not in analysis:
-        raise WorkflowApprovalError(
-            "Agent result missing draft reply"
-        )
+    if not isinstance(proposal, dict) or not proposal.get("action"):
+        raise WorkflowApprovalError("Invalid gnome proposal")
 
     response = worker.request(
         "POST",
         "/api/approvals/proposals",
         json={
-            "action": "lead:review",
-            "title": "Leadkeeper: review drafted reply",
-            "idempotency_key": f"lead:process:job:{job['id']}",
+            "action": proposal["action"],
+            "title": proposal["title"][:200],
+            "idempotency_key": f"{job['kind']}:job:{job['id']}",
             "payload": {
                 "job_id": job["id"],
-                "lead_message": job["instructions"].get("message"),
-                "analysis": {
-                    key: analysis.get(key)
-                    for key in (
-                        "intent",
-                        "priority",
-                        "confidence",
-                        "recommended_action",
-                        "summary",
-                    )
-                },
-                "draft_reply": analysis["draft_reply"],
-                "sources": analysis.get("sources", []),
-                "mode": analysis.get("mode"),
+                **proposal.get("payload", {}),
+                "sources": result.get("sources", []),
+                "gnome": result.get("gnome"),
+                "mode": result.get("mode"),
+                "model": result.get("model"),
                 "requires_human_approval": True,
             },
         },
