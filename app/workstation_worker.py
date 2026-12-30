@@ -56,6 +56,27 @@ class WorkstationWorker:
             response.raise_for_status()
             return response.json()
 
+    def announce(self, job, worker_name, analysis, proposal_id):
+        """Best-effort 'done' post on the team board (needs board:write)."""
+        summary = ""
+        if isinstance(analysis, dict):
+            summary = str(analysis.get("summary") or "").strip()
+
+        body = f"{worker_name} finished job {job['id']} ({job['kind']})"
+        body += f" [{analysis.get('mode', 'rules')}]" if isinstance(analysis, dict) else ""
+        body += f": {summary}" if summary else "."
+        if proposal_id:
+            body += f" Proposal #{proposal_id} awaits approval."
+
+        try:
+            self.request(
+                "POST",
+                "/api/agents/board",
+                json={"topic": "jobs", "kind": "done", "body": body[:1000]},
+            )
+        except httpx.HTTPError:
+            pass
+
     def run_once(self):
         self.request(
             "POST", "/api/agents/heartbeat"
@@ -161,6 +182,9 @@ class WorkstationWorker:
                     }
                 },
             )
+
+            if gnome is not None:
+                self.announce(job, worker_name, analysis, proposal_id)
 
             business_id = job.get("business_id")
 

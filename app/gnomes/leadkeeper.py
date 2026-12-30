@@ -72,7 +72,8 @@ LEADKEEPER = GnomeSpec(
         "with the available tools, then decide how the business should "
         "respond and draft a reply for a human to approve."
     ),
-    tools=("knowledge.search", "memory.recall", "lead.classify"),
+    tools=("knowledge.search", "memory.recall", "lead.classify",
+           "board.read", "board.post"),
     fields={
         "intent": Choice(INTENTS),
         "priority": Choice(PRIORITIES),

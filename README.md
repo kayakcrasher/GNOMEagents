@@ -224,3 +224,25 @@ GNOMEbusiness: the `allowed` set in `create_job` (`app/agent_workstation.py`)
 and `ALLOWED_KINDS` (`app/customer_jobs.py`), plus the proposal action in
 `ALLOWED_ACTIONS` (`app/approvals.py`).
 
+
+## Team board
+
+Gnomes share a board in GNOMEbusiness (needs the `board:read` and
+`board:write` token scopes; `dev-setup` tokens include them).
+
+- `board.read` / `board.post` tools: gnomes check the board before working
+  and can post one note, question or blocker per job. Outreach checks it
+  for holds: if the owner posted "pause outreach to Acme", the gnome sets
+  `on_hold` and no approval proposal is filed.
+- After every gnome job the worker posts a `done` note on topic `jobs`.
+- You can read and post too:
+
+```bash
+bin/smash board                       # latest posts
+bin/smash board --topic outreach
+bin/smash board --since 12            # only newer than post #12
+bin/smash board --post "Pause outreach to Acme until Monday" --topic outreach
+```
+
+The owner can also read it with their owner key at `GET /api/board`.
+Board errors never fail a job.

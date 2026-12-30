@@ -114,6 +114,19 @@ def main(argv=None):
 
     models_cli.add_parser(commands)
 
+    board = commands.add_parser(
+        "board",
+        help="read or post to the team board (needs board:read / board:write)",
+    )
+    board.add_argument("--topic")
+    board.add_argument("--since", type=int, default=0, help="only posts after this id")
+    board.add_argument("--limit", type=int, default=20)
+    board.add_argument("--post", metavar="TEXT", help="post TEXT instead of reading")
+    board.add_argument(
+        "--kind", default="note",
+        choices=["note", "claim", "done", "blocked", "question", "answer"],
+    )
+
     args = parser.parse_args(argv)
 
     print(BANNER)
@@ -171,6 +184,27 @@ def main(argv=None):
                 interval=args.interval,
                 max_interval=args.max_interval,
             )
+            return 0
+
+        if args.command == "board":
+            if args.post:
+                output(agent.request("POST", "/api/agents/board", json={
+                    "topic": args.topic or "general",
+                    "kind": args.kind,
+                    "body": args.post,
+                }))
+            else:
+                params = {"limit": args.limit, "since_id": args.since}
+                if args.topic:
+                    params["topic"] = args.topic
+                data = agent.request("GET", "/api/agents/board", params=params)
+                for item in data["posts"]:
+                    print(
+                        f"#{item['id']} [{item['topic']}] {item['kind']:8} "
+                        f"{item['author_name']}: {item['body']}"
+                    )
+                if not data["posts"]:
+                    print("(no posts)")
             return 0
 
         if args.command == "status":
