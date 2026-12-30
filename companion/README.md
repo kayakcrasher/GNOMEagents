@@ -61,6 +61,35 @@ Running this way:
 `--host 0.0.0.0` makes it reachable from other devices on your network, such
 as your phone; the default is this computer only.
 
+## Testing OUTLAND
+
+The Gnome can build and test OUTLAND for you:
+
+```bash
+bin/smash gnome --outland ~/OUTLAND
+```
+
+A **Workshop** tab appears. Press **Run tests**, or just say "run the OUTLAND
+tests" in the chat. The Gnome configures (first time only), builds, runs
+`ctest`, shows the live output, then tells you what broke in plain words,
+out loud if voice is on. Recent runs are listed, and the reports are kept in
+`.gnome/outland/`.
+
+The server only runs that one fixed job (cmake build plus ctest) on that one
+folder. It answers only its own page (a per-session token, plus host and
+origin checks), so other websites you visit can't trigger it.
+
+Without the page:
+
+```bash
+bin/smash outland --repo ~/OUTLAND             # build + test, streams output
+bin/smash outland --no-build --explain --post  # ctest only; model explains; post to the team board
+bin/smash outland --history
+```
+
+`OUTLAND_DIR` sets the default checkout. OUTLAND needs raylib 6 installed
+(see its README).
+
 ## Editing
 
 `index.html` is the whole app: plain HTML, CSS and JS, no build step. After
