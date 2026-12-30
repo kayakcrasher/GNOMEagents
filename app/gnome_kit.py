@@ -35,11 +35,14 @@ MAX_TEXT = 2000
 @dataclass(frozen=True)
 class Choice:
     options: tuple
+    default: str | None = None  # used when the model leaves the field out
 
     def describe(self):
         return f"one of {sorted(self.options)}"
 
     def clean(self, value):
+        if value is None and self.default is not None:
+            return self.default
         if value not in self.options:
             raise ValueError
         return value
@@ -116,7 +119,19 @@ TOOL_DOCS = {
         '{"limit": int}: recent leads in GNOMEbusiness (id, company, '
         "status, created_at)."
     ),
+    "board.read": (
+        '{"topic": str or null}: recent posts on the team board shared by '
+        "this business's gnomes and its owner. Check it for instructions "
+        "from the owner and for work other gnomes already did."
+    ),
+    "board.post": (
+        '{"topic": str, "kind": "note"|"question"|"blocked", "body": str}: '
+        "post once to the team board, only facts other gnomes or the owner "
+        "need (for example a customer asking not to be contacted)."
+    ),
 }
+
+BOARD_POST_KINDS = ("note", "question", "blocked")
 
 
 def _shorten(value, limit=600):
@@ -151,6 +166,10 @@ class Toolbox:
 
         if services.business is not None:
             available["business.leads"] = self.leads
+            available["board.read"] = self.board_read
+            available["board.post"] = self.board_post
+
+        self.posted = False
 
         self.tools = {
             name: fn for name, fn in available.items() if name in allowed
@@ -236,6 +255,60 @@ class Toolbox:
             ) from error
 
         return {"leads": data.get("leads", [])[:25]}
+
+
+    def board_read(self, topic=None, limit=20):
+        if topic is not None and not isinstance(topic, str):
+            raise ToolError("topic must be text or null")
+        if not isinstance(limit, int):
+            raise ToolError("limit must be an integer")
+
+        params = {"limit": max(1, min(limit, 30))}
+        if topic:
+            params["topic"] = topic[:80]
+
+        try:
+            data = self.services.business.request(
+                "GET", "/api/agents/board", params=params
+            )
+        except httpx.HTTPError as error:
+            raise ToolError(
+                "Team board unavailable (agent may lack board:read)"
+            ) from error
+
+        return {
+            "posts": [
+                {key: post.get(key) for key in (
+                    "id", "author_name", "author_kind", "topic",
+                    "kind", "body", "created_at",
+                )}
+                for post in data.get("posts", [])
+            ]
+        }
+
+    def board_post(self, topic, body, kind="note"):
+        if self.posted:
+            raise ToolError("Only one board post per job")
+        if kind not in BOARD_POST_KINDS:
+            raise ToolError(f"kind must be one of {BOARD_POST_KINDS}")
+        if not isinstance(topic, str) or not topic.strip():
+            raise ToolError("topic must be text")
+        if not isinstance(body, str) or not body.strip():
+            raise ToolError("body must be text")
+
+        try:
+            result = self.services.business.request(
+                "POST",
+                "/api/agents/board",
+                json={"topic": topic[:80], "kind": kind, "body": body[:1000]},
+            )
+        except httpx.HTTPError as error:
+            raise ToolError(
+                "Team board unavailable (agent may lack board:write)"
+            ) from error
+
+        self.posted = True
+        return {"posted": result.get("id")}
 
 
 # --- the spec --------------------------------------------------------------

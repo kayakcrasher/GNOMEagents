@@ -2,7 +2,7 @@
 
 import json
 
-from app.gnome_kit import GnomeSpec, OptionalInt, Text, knowledge_answer
+from app.gnome_kit import Choice, GnomeSpec, OptionalInt, Text, knowledge_answer
 
 OPT_OUT = "If you'd rather not hear from us, just reply and let us know."
 
@@ -42,11 +42,15 @@ def fallback(toolbox, text):
         "body": body,
         "lead_id": None,
         "summary": "Template follow-up (no model).",
+        "on_hold": "no",
         "sources": sources,
     }
 
 
 def proposal(job, result):
+    # A hold (owner or gnome said to pause) means nothing to approve.
+    if result.get("on_hold") == "yes":
+        return None
     return {
         "action": "outreach:draft",
         "title": f"Outreach: {result['subject'][:150]}",
@@ -70,14 +74,20 @@ OUTREACH = GnomeSpec(
         "documents and recent leads, then draft a short message with a "
         "subject line for a human to approve before it is sent."
     ),
-    tools=("knowledge.search", "memory.recall", "business.leads"),
+    tools=("knowledge.search", "memory.recall", "business.leads",
+           "board.read", "board.post"),
     fields={
         "subject": Text(150),
         "body": Text(3000),
         "lead_id": OptionalInt("id from business.leads, if the request is about one"),
         "summary": Text(500, required=False),
+        "on_hold": Choice(("no", "yes"), default="no"),
     },
     rules=(
+        "Read the team board first. If the owner or another gnome said not "
+        "to contact this lead, or to pause outreach, set on_hold to \"yes\" "
+        "and explain in the summary which post said so (no proposal is "
+        "filed). Otherwise on_hold is \"no\".",
         "Use business.leads to find the lead the request is about. Never "
         "invent a lead_id; use null if unsure.",
         "Friendly and brief: under 150 words. One clear next step.",
