@@ -74,6 +74,10 @@ section.pane[hidden]{display:none}
 #babble{min-height:120px;padding:14px;border-radius:12px;background:var(--bg);border:1px dashed var(--line);white-space:pre-wrap;font-family:ui-monospace,Menlo,monospace;font-size:14px;overflow-wrap:anywhere}
 label{font-weight:700;font-size:14px;display:block;margin:12px 0 6px}
 input[type=range]{padding:0;accent-color:var(--hat)}
+.pick{display:flex;gap:8px;align-items:center;margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;font-size:16px;cursor:pointer}
+.pick input{width:20px;height:20px;accent-color:var(--hat)}
+.pick:has(input:disabled){opacity:.5;cursor:not-allowed}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:var(--bg);padding:1px 6px;border-radius:6px}
 .status{font-size:14px;color:var(--muted);margin:8px 0 0}
 @media(max-width:860px){.stage,.lab{grid-template-columns:minmax(0,1fr)}.garden{min-height:300px}.chat{max-height:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -95,7 +99,7 @@ input[type=range]{padding:0;accent-color:var(--hat)}
 <body>
 <header>
   <h1>Gnome</h1>
-  <p>Your gnome companion for ideas and projects. It remembers what you tell it, and has a tiny brain you train yourself.</p>
+  <p>Your gnome companion for ideas and projects. It remembers what you tell it, has a tiny brain you train yourself, and can think with Claude or a model on your own computer.</p>
   <button id="install" type="button">Install as app</button>
 </header>
 
@@ -175,6 +179,7 @@ input[type=range]{padding:0;accent-color:var(--hat)}
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" id="tab-memory" aria-selected="true" aria-controls="memory">What the Gnome remembers</button>
     <button type="button" role="tab" id="tab-lab" aria-selected="false" aria-controls="lab">Tiny brain lab</button>
+    <button type="button" role="tab" id="tab-brain" aria-selected="false" aria-controls="brain">Brain</button>
   </nav>
 
   <section class="pane" id="memory" role="tabpanel" aria-labelledby="tab-memory">
@@ -186,6 +191,26 @@ input[type=range]{padding:0;accent-color:var(--hat)}
     </form>
     <ul class="mems" id="mems"></ul>
     <p class="status" id="memStatus"></p>
+  </section>
+
+  <section class="pane" id="brain" role="tabpanel" aria-labelledby="tab-brain" hidden>
+    <h2>Brain</h2>
+    <p class="lead">Choose what the Gnome thinks with. Claude works when the Gnome is open in Claude. A local model runs on your own computer and needs no Claude at all: run <code>bin/smash gnome</code> in GNOMEagents and open the link it prints, with a model server such as Ollama running.</p>
+    <div class="row" role="radiogroup" aria-label="Brain">
+      <label class="pick"><input type="radio" name="brain" id="brainClaude" value="claude"> Claude</label>
+      <label class="pick"><input type="radio" name="brain" id="brainLocal" value="local"> Local model</label>
+    </div>
+    <div id="localSettings">
+      <label for="localUrl">Model server address (OpenAI-compatible)</label>
+      <input id="localUrl" value="http://localhost:11434/v1" spellcheck="false">
+      <label for="localModel">Model name</label>
+      <input id="localModel" value="llama3.2" spellcheck="false">
+      <label for="localApiKey">API key (only if your server needs one; kept in this browser)</label>
+      <input id="localApiKey" type="password" autocomplete="off" spellcheck="false">
+      <div class="row" style="margin-top:12px"><button type="button" id="testLocal">Test connection</button></div>
+    </div>
+    <p class="status" id="brainStatus"></p>
+    <p class="status" id="storeStatus"></p>
   </section>
 
   <section class="pane" id="lab" role="tabpanel" aria-labelledby="tab-lab" hidden>
@@ -234,7 +259,7 @@ const MAX_CHAT = 60;
 
 /* ---------- tabs ---------- */
 function showTab(name) {
-  for (const t of ['memory', 'lab']) {
+  for (const t of ['memory', 'lab', 'brain']) {
     $('tab-' + t).setAttribute('aria-selected', String(t === name));
     $(t).hidden = t !== name;
   }
@@ -242,6 +267,7 @@ function showTab(name) {
 }
 $('tab-memory').onclick = () => showTab('memory');
 $('tab-lab').onclick = () => showTab('lab');
+$('tab-brain').onclick = () => showTab('brain');
 
 /* ---------- chat rendering ---------- */
 function addMsg(role, text, note) {
@@ -265,6 +291,39 @@ function renderChat() {
 const MOODS = ['The Gnome is polishing the lantern.', 'The Gnome is listening to the mushrooms.', 'The Gnome is counting fireflies.', 'The Gnome is humming an old garden tune.'];
 function mood(t) { $('mood').textContent = t || MOODS[Math.floor(Math.random() * MOODS.length)]; }
 
+/* ---------- storage: Claude's private db, or this browser ---------- */
+const LS = 'gnome.data.v1';
+const lsAll = () => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } };
+const lsPut = (k, v) => { const all = lsAll(); all[k] = v; localStorage.setItem(LS, JSON.stringify(all)); };
+const Store = {
+  kind: 'none', // 'claude' | 'local' | 'none'
+  ready() { return this.kind !== 'none'; },
+  async get(name) {
+    if (this.kind === 'claude') { const d = await S.db.doc('data/users/' + S.uid + '/' + name).get(); return d.exists ? d.data() : null; }
+    if (this.kind === 'local') return lsAll()[name] ?? null;
+    return null;
+  },
+  async set(name, obj) {
+    if (this.kind === 'claude') return S.db.doc('data/users/' + S.uid + '/' + name).set(obj);
+    if (this.kind === 'local') return lsPut(name, obj);
+    throw new Error('saving is not available here');
+  },
+  watchMems(cb, err) {
+    if (this.kind === 'claude') return memRef().orderBy('ts').onSnapshot(q => cb(q.docs.map(d => ({ id: d.id, text: String(d.data().text || '') })), q.metadata.fromCache), err);
+    if (this.kind === 'local') { this._cb = cb; cb(lsAll().memories || [], false); }
+  },
+  async addMem(text) {
+    if (this.kind === 'claude') return memRef().add({ text, ts: Date.now() });
+    const list = [...(lsAll().memories || []), { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, ts: Date.now() }];
+    lsPut('memories', list); this._cb?.(list, false);
+  },
+  async delMem(id) {
+    if (this.kind === 'claude') return memRef().doc(id).delete();
+    const list = (lsAll().memories || []).filter(m => m.id !== id);
+    lsPut('memories', list); this._cb?.(list, false);
+  },
+};
+
 /* ---------- memories ---------- */
 function memRef() { return S.db.doc('data/users/' + S.uid + '/profile').collection('memories'); }
 function renderMems() {
@@ -277,18 +336,18 @@ function renderMems() {
     b.onclick = () => forget(m.id);
     li.append(sp, b); ul.append(li);
   }
-  $('memStatus').textContent = S.mems.length ? '' : (S.db ? 'Nothing remembered yet.' : 'Sign in to Claude to keep memories.');
+  $('memStatus').textContent = S.mems.length ? '' : (Store.ready() ? 'Nothing remembered yet.' : 'Memory is not available here.');
 }
 async function remember(text) {
   text = String(text || '').trim().slice(0, 300);
   if (!text) throw new Error('empty note');
-  if (!S.db || !S.uid) throw new Error('memory is not available right now');
+  if (!Store.ready()) throw new Error('memory is not available right now');
   if (S.mems.length >= 200) throw new Error('memory is full; forget something first');
-  await memRef().add({ text, ts: Date.now() });
+  await Store.addMem(text);
   return { saved: text };
 }
 async function forget(id) {
-  try { await memRef().doc(id).delete(); } catch (e) { $('memStatus').textContent = 'Could not forget that: ' + (e.message || e.code); }
+  try { await Store.delMem(id); } catch (e) { $('memStatus').textContent = 'Could not forget that: ' + (e.message || e.code); }
 }
 $('memForm').onsubmit = async e => {
   e.preventDefault();
@@ -322,15 +381,66 @@ const tools = [
     } }
 ];
 async function saveChat() {
-  if (!S.db || !S.uid) return;
-  try { await S.db.doc('data/users/' + S.uid + '/chat').set({ messages: S.chat.slice(-MAX_CHAT) }); }
+  if (!Store.ready()) return;
+  try { await Store.set('chat', { messages: S.chat.slice(-MAX_CHAT) }); }
   catch (e) { $('chatNote').textContent = 'This chat could not be saved: ' + (e.message || e.code); }
 }
+/* ---------- brains: Claude, or a local OpenAI-compatible model ---------- */
+const brain = () => (document.querySelector('input[name=brain]:checked') || {}).value || 'local';
+function localPersona() {
+  return persona().replace(/Tools: call remember[\s\S]*?trained on their own writing\./,
+    "Memory: when they share something lasting about themselves, their projects or their preferences, end your reply with one extra line starting with REMEMBER: and a short third-person note. Don't remember small talk.");
+}
+function localCfg() {
+  return { url: $('localUrl').value.trim().replace(/\/+$/, ''), model: $('localModel').value.trim(), key: $('localApiKey').value.trim() };
+}
+async function localChat(messages, maxTokens = 600) {
+  const c = localCfg();
+  if (!/^https?:\/\//.test(c.url)) throw new Error('the model server address should start with http:// or https://');
+  const headers = { 'Content-Type': 'application/json' };
+  if (c.key) headers.Authorization = 'Bearer ' + c.key;
+  let res;
+  try {
+    res = await fetch(c.url + '/chat/completions', { method: 'POST', headers, body: JSON.stringify({ model: c.model, messages, temperature: 0.8, max_tokens: maxTokens, stream: false }) });
+  } catch {
+    throw new Error(window.claude ? "inside Claude the Gnome can't reach your computer. Run bin/smash gnome and open the link it prints."
+      : "couldn't reach " + c.url + '. Is your model server running? (Ollama: ollama serve)');
+  }
+  if (!res.ok) throw new Error('the model server said ' + res.status + (res.status === 404 ? ' (check the model name)' : ''));
+  const data = await res.json();
+  return String(data?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+}
+async function localReply(history, userText) {
+  const messages = [{ role: 'system', content: localPersona() }];
+  if (S.model && /babble|tiny brain|spark/i.test(userText))
+    messages.push({ role: 'system', content: 'The tiny brain just babbled: "' + generate(S.model, 'the ', 160, 0.9) + '". Quote it and have fun with it.' });
+  messages.push(...history);
+  let text = await localChat(messages);
+  const notes = [...text.matchAll(/^\s*REMEMBER:\s*(.+)$/gim)].map(m => m[1].trim());
+  text = text.replace(/^\s*REMEMBER:.*$/gim, '').trim();
+  for (const n of notes.slice(0, 2)) await remember(n).catch(() => {});
+  return { text, remembered: notes.length };
+}
+function brainChanged() {
+  const b = brain();
+  $('localSettings').style.opacity = b === 'local' ? '1' : '.55';
+  pref('brain', b);
+  $('brainStatus').textContent = b === 'claude' ? 'The Gnome thinks with Claude.' : 'The Gnome thinks with ' + (localCfg().model || 'your model') + ' at ' + localCfg().url + '.';
+}
+for (const r of document.querySelectorAll('input[name=brain]')) r.onchange = brainChanged;
+for (const id of ['localUrl', 'localModel', 'localApiKey']) $(id).addEventListener('change', () => { pref(id, $(id).value); brainChanged(); });
+$('testLocal').onclick = async () => {
+  $('brainStatus').textContent = 'Asking the model to say hello…';
+  try { const t = await localChat([{ role: 'user', content: 'Say hello in five words or fewer.' }], 30); $('brainStatus').textContent = 'Connected. It said: ' + (t || '(nothing)'); }
+  catch (e) { $('brainStatus').textContent = 'Not connected: ' + e.message; }
+};
+
 $('say').onsubmit = async e => {
   e.preventDefault();
   const text = $('draft').value.trim();
   if (!text || S.busy) return;
-  if (!S.sample) { $('chatNote').textContent = 'The Gnome can only talk inside Claude, with your permission. Open this page in Claude to chat.'; return; }
+  const useClaude = brain() === 'claude';
+  if (useClaude && !S.sample) { $('chatNote').textContent = 'Claude is not available here. Pick a local model in the Brain tab.'; return; }
   S.busy = true; $('send').disabled = true; $('garden').classList.add('thinking'); mood('The Gnome is thinking…');
   addMsg('user', text); S.chat.push({ role: 'user', text, ts: Date.now() });
   $('draft').value = ''; snap();
@@ -338,7 +448,9 @@ $('say').onsubmit = async e => {
   const history = S.chat.slice(-20).map(m => ({ role: m.role, content: m.text }));
   const input = [{ role: 'user', content: persona() + '\n\nThe conversation starts now. Reply to their messages.' }, { role: 'assistant', content: 'Lantern lit. Ready.' }, ...history];
   try {
-    const r = await S.sample(input, { tools, cache: false, onText: ({ text: t }) => { bubble.textContent = t; $('log').scrollTop = $('log').scrollHeight; } });
+    const r = useClaude
+      ? await S.sample(input, { tools, cache: false, onText: ({ text: t }) => { bubble.textContent = t; $('log').scrollTop = $('log').scrollHeight; } })
+      : await localReply(history, text);
     bubble.textContent = r.text || '(the Gnome is quiet)';
     speak(r.text);
     S.chat.push({ role: 'assistant', text: r.text || '', ts: Date.now() });
@@ -477,10 +589,10 @@ $('train').onclick = () => {
     }
     if (data.done) {
       S.model = data.model; showModel(S.model); $('train').disabled = false; worker.terminate();
-      if (S.db && S.uid) {
+      if (Store.ready()) {
         try {
-          await S.db.doc('data/users/' + S.uid + '/tinybrain').set(pack(S.model));
-          await S.db.doc('data/users/' + S.uid + '/corpus').set({ text: text.slice(0, 120000) });
+          await Store.set('tinybrain', pack(S.model));
+          await Store.set('corpus', { text: text.slice(0, 120000) });
           $('trainStatus').textContent += ' Saved.';
         }
         catch (e) { $('trainStatus').textContent += ' (Could not save it: ' + (e.message || e.code) + '.)'; }
@@ -501,8 +613,64 @@ async function speak(text, voice) {
     else if (e.code === 'rate_limited') $('chatNote').textContent = 'The Gnome needs to rest its voice for a bit.';
   }
 }
+function browserTTS() {
+  const ss = window.speechSynthesis; if (!ss || !window.SpeechSynthesisUtterance) return null;
+  const hs = [];
+  const emit = e => hs.forEach(f => f(e));
+  return {
+    browser: true,
+    voices: () => ss.getVoices().filter(v => /^en/i.test(v.lang)).map(v => v.name),
+    speak: (text, o = {}) => new Promise((resolve, reject) => {
+      ss.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const v = ss.getVoices().find(x => x.name === o.voice); if (v) u.voice = v;
+      u.pitch = o.voice === 'glassy' ? 1.6 : 1.3; u.rate = 1.05; // a little higher: gnome-sized
+      u.onstart = () => emit({ state: 'speaking' });
+      u.onend = () => { emit({ state: 'idle', reason: 'completed' }); resolve({}); };
+      u.onerror = e => { emit({ state: 'idle', reason: 'upstream_error' }); reject({ code: 'upstream_error', message: e.error }); };
+      ss.speak(u);
+    }),
+    stop: async () => ss.cancel(),
+    onState: f => { hs.push(f); return () => {}; },
+  };
+}
+function browserDictation() {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return null;
+  let r = null, on = false; const P = [], F = [], St = [];
+  return {
+    active: () => on,
+    start: () => new Promise((resolve, reject) => {
+      r = new R(); r.lang = navigator.language || 'en-US'; r.interimResults = true; r.continuous = true;
+      r.onstart = () => { on = true; St.forEach(f => f({ state: 'listening' })); resolve(); };
+      r.onresult = e => {
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const t = e.results[i][0].transcript;
+          if (e.results[i].isFinal) F.forEach(f => f({ text: ' ' + t.trim() })); else interim += t;
+        }
+        P.forEach(f => f({ text: interim }));
+      };
+      r.onerror = e => { if (!on) reject({ code: e.error === 'not-allowed' ? 'not_granted' : 'upstream_error', message: e.error }); };
+      r.onend = () => { on = false; St.forEach(f => f({ state: 'idle', reason: 'stopped' })); };
+      r.start();
+    }),
+    stop: async () => r?.stop(),
+    onPartial: f => { P.push(f); return () => {}; },
+    onFinal: f => { F.push(f); return () => {}; },
+    onState: f => { St.push(f); return () => {}; },
+  };
+}
 function setupVoice(t) {
   S.tts = t; if (!t) return;
+  if (t.browser) {
+    const fill = () => {
+      const names = t.voices(); if (!names.length) return;
+      const sel = $('voice'), keep = pref('voice');
+      sel.replaceChildren(...names.map(n => { const o = document.createElement('option'); o.value = o.textContent = n; return o; }));
+      if (keep && names.includes(keep)) sel.value = keep;
+    };
+    fill(); window.speechSynthesis.addEventListener?.('voiceschanged', fill);
+  }
   $('voicebar').hidden = false; $('hear').hidden = false;
   const v = pref('voice'); if (v) $('voice').value = v;
   if (pref('speak') === '0') $('speakOn').checked = false;
@@ -554,7 +722,7 @@ function start(d) {
   if (d.mem) $('memInput').value = d.mem;
   if (d.corpus) $('corpus').value = d.corpus;
   if (d.seed) $('seed').value = d.seed;
-  showTab(d.tab === 'lab' ? 'lab' : 'memory');
+  showTab(['lab', 'brain'].includes(d.tab) ? d.tab : 'memory');
   mood();
   connect();
 }
@@ -562,10 +730,23 @@ function start(d) {
 /* ---------- capabilities ---------- */
 async function connect() {
   const cl = window.claude;
-  if (!cl?.use) { $('chatNote').textContent = 'Open this page in Claude to chat with the Gnome and keep memories.'; renderMems(); return; }
-  cl.use('tts').then(setupVoice);
+  for (const id of ['localUrl', 'localModel', 'localApiKey']) { const v = pref(id); if (v) $(id).value = v; }
+  if (!cl?.use) {
+    // Opened from this computer (bin/smash gnome): no Claude needed.
+    $('brainClaude').disabled = true; $('brainLocal').checked = true; brainChanged();
+    Store.kind = 'local';
+    $('chatNote').textContent = 'Running on your computer: chats and memories are saved in this browser.';
+    $('storeStatus').textContent = 'Saved in this browser. This is separate from the copy inside Claude.';
+    setupVoice(browserTTS()); setupDictation(browserDictation());
+    loadAll(); return;
+  }
+  (pref('brain') === 'local' ? $('brainLocal') : $('brainClaude')).checked = true; brainChanged();
+  cl.use('tts').then(t => setupVoice(t || browserTTS()));
   cl.use('dictation').then(setupDictation);
-  cl.use('sample').then(s => { S.sample = s; if (!s) $('chatNote').textContent = 'The Gnome cannot talk in this view.'; });
+  cl.use('sample').then(s => {
+    S.sample = s;
+    if (!s) { $('brainClaude').disabled = true; $('brainLocal').checked = true; brainChanged(); }
+  });
   cl.use('desktop').then(async dk => {
     if (dk?.app?.dock) dk.app.dock.setIcon(icon()).catch(() => {});
     const st = await dk?.install?.state?.().catch(() => 'unavailable');
@@ -578,23 +759,26 @@ async function connect() {
   const [db, user] = await Promise.all([cl.use('db'), cl.use('user')]);
   const uid = await user?.id?.();
   if (!db || !uid) { $('chatNote').textContent = 'Sign in to Claude to save chats and memories.'; renderMems(); return; }
-  S.db = db; S.uid = uid;
+  S.db = db; S.uid = uid; Store.kind = 'claude';
+  $('storeStatus').textContent = 'Saved privately to your Claude account.';
+  loadAll();
+}
+function loadAll() {
   const timer = setTimeout(() => { $('memStatus').textContent = 'Your memories are taking a while to load…'; }, 10000);
-  memRef().orderBy('ts').onSnapshot(q => {
-    if (!q.metadata.fromCache) clearTimeout(timer);
-    S.mems = q.docs.map(d => ({ id: d.id, text: String(d.data().text || '') }));
-    renderMems();
+  Store.watchMems((mems, cached) => {
+    if (!cached) clearTimeout(timer);
+    S.mems = mems; renderMems();
   }, e => { clearTimeout(timer); $('memStatus').textContent = 'Memories unavailable: ' + (e.message || e.code); });
-  db.doc('data/users/' + uid + '/chat').get().then(s => {
-    if (s.exists && !S.chat.length) { S.chat = (s.data().messages || []).map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text || ''), ts: m.ts })); renderChat(); }
+  Store.get('chat').then(d => {
+    if (d && !S.chat.length) { S.chat = (d.messages || []).map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text || ''), ts: m.ts })); renderChat(); }
   }).catch(() => {});
-  db.doc('data/users/' + uid + '/tinybrain').get().then(s => {
-    if (!s.exists || s.data().v !== 2) return;
-    S.model = unpack(s.data()); showModel(S.model);
+  Store.get('tinybrain').then(d => {
+    if (!d || d.v !== 2) return;
+    S.model = unpack(d); showModel(S.model);
     const size = Object.keys(SIZES).find(k => SIZES[k].H === S.model.H); if (size) $('size').value = size;
   }).catch(() => {});
-  db.doc('data/users/' + uid + '/corpus').get().then(s => {
-    if (s.exists && !$('corpus').value) $('corpus').value = String(s.data().text || '');
+  Store.get('corpus').then(d => {
+    if (d && !$('corpus').value) $('corpus').value = String(d.text || '');
   }).catch(() => {});
 }
 function icon() {

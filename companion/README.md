@@ -26,6 +26,41 @@ Live: https://claude.ai/artifact/HEJ6yqX4pvDuZorfNxJdrA (private to its owner)
 
 Capabilities declared: `db`, `user`, `sample`, `desktop`, `tts`, `dictation`.
 
+## Without Claude
+
+The Gnome isn't tied to Claude. Run it on your own computer:
+
+```bash
+bin/smash gnome          # serves this folder at http://localhost:8765/
+```
+
+Open that link, go to the **Brain** tab and pick **Local model**. Any
+OpenAI-compatible server works; with [Ollama](https://ollama.com):
+
+```bash
+ollama pull llama3.2     # once
+ollama serve             # if it isn't already running
+```
+
+The default address `http://localhost:11434/v1` and model `llama3.2` then
+just work. LM Studio (`http://localhost:1234/v1`) and llama.cpp's server work
+the same way.
+
+Running this way:
+
+- Chats, memories and the tiny brain are saved in that browser
+  (`localStorage`), separately from the copy inside Claude.
+- Memory works by the model ending a reply with a `REMEMBER: ...` line,
+  which the page saves and hides.
+- Voice uses the browser's own speech (pitched up a little) and, in
+  Chrome-type browsers, its speech recognition. Chrome's recognition sends
+  audio to Google; skip the mic if you'd rather not.
+- Inside Claude, the page can't reach your computer (pages there can't call
+  other hosts), so the local brain only works from `smash gnome`.
+
+`--host 0.0.0.0` makes it reachable from other devices on your network, such
+as your phone; the default is this computer only.
+
 ## Editing
 
 `index.html` is the whole app: plain HTML, CSS and JS, no build step. After

@@ -114,6 +114,16 @@ def main(argv=None):
 
     models_cli.add_parser(commands)
 
+    gnome = commands.add_parser(
+        "gnome",
+        help="open the Gnome companion on this computer (works with local models)",
+    )
+    gnome.add_argument("--port", type=int, default=8765)
+    gnome.add_argument(
+        "--host", default="127.0.0.1",
+        help="interface to listen on (default: this computer only)",
+    )
+
     board = commands.add_parser(
         "board",
         help="read or post to the team board (needs board:read / board:write)",
@@ -133,6 +143,10 @@ def main(argv=None):
 
     if args.command == "models":
         return models_cli.run(args)
+
+    if args.command == "gnome":
+        from app.gnome_server import serve
+        return serve(args.host, args.port)
 
     if args.command == "doctor":
         url = os.getenv(

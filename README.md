@@ -246,3 +246,15 @@ bin/smash board --post "Pause outreach to Acme until Monday" --topic outreach
 
 The owner can also read it with their owner key at `GET /api/board`.
 Board errors never fail a job.
+
+## The Gnome companion
+
+`companion/` is a personal gnome you chat with (memory, voice, a tiny
+neural network you train yourself). It runs inside Claude, or on your own
+computer with a local model and no Claude at all:
+
+```bash
+bin/smash gnome    # then open http://localhost:8765/ and pick Local model
+```
+
+See `companion/README.md`.
