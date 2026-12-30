@@ -173,3 +173,53 @@ Tested with Groq's free tier: `qwen/qwen3.8-27b` (the preset default) works
 well. Groq's `openai/gpt-oss-*` models do not: they insist on native tool
 calling, which gnomes do not use yet.
 
+## Gnomes
+
+```bash
+bin/smash gnomes      # list gnomes, the job kinds they take and their tools
+```
+
+| Gnome | Job kinds | Does | Files for approval |
+|---|---|---|---|
+| Leadkeeper | `lead:analyze`, `lead:process` | classifies a lead, drafts a reply | `lead:review` (for `lead:process`) |
+| Outreach | `outreach:draft` | finds the lead in GNOMEbusiness, drafts a follow-up (subject and body, with an opt-out line) | `outreach:draft` |
+
+`bin/smash work` runs every gnome: each job goes to the gnome that declares
+its kind. Jobs from the GNOMEbusiness dashboard (`{"request": ...}`) and from
+agents (`{"message": ...}`) both work. The `business.leads` tool needs the
+agent token's `leads:read` scope (`dev-setup` grants it).
+
+### Make your own gnome
+
+A gnome is a spec. The kit (`app/gnome_kit.py`) supplies the prompt, the
+think/act/observe loop, answer validation, source checking, the no-model
+fallback and approval filing.
+
+```python
+# app/gnomes/greeter.py
+import json
+from app.gnome_kit import GnomeSpec, Text
+
+GREETER = GnomeSpec(
+    name="Greeter",
+    job_kinds=frozenset({"greet:draft"}),
+    role="Write a one-line welcome for a new customer.",
+    tools=("knowledge.search",),            # read-only tools from the kit
+    fields={"greeting": Text(200)},         # the answer the model must return
+    rules=("Mention one service from the documents.",),
+    objective=lambda text: "Welcome this customer: " + json.dumps(text),
+    fallback=lambda toolbox, text: {"greeting": "Welcome!", "sources": []},
+    proposal=lambda job, result: {           # optional: file for approval
+        "action": "outreach:draft",
+        "title": "Welcome message",
+        "payload": {"body": result["greeting"]},
+    },
+)
+```
+
+Then add it to `SPECS` in `app/gnomes/__init__.py`. Field types: `Choice`,
+`Text`, `Number`, `OptionalInt`. Tools: `knowledge.search`, `memory.recall`,
+`lead.classify`, `business.leads`. A new job kind must also be allowed by
+GNOMEbusiness (`ALLOWED` in `app/agent_workstation.py`, and the proposal
+action in `ALLOWED_ACTIONS` in `app/approvals.py`).
+

@@ -13,7 +13,8 @@ from app.agent_memory import AgentMemory
 from app.daemon import run_forever
 from app.gnomedata import GNOMEdataClient
 from app import models_cli
-from app.lead_agent import LeadAgent
+from app.gnome_kit import Gnome, Services
+from app.gnomes import SPECS
 from app.model_connections import (
     ConnectionSettingsError,
     ModelRouter,
@@ -30,16 +31,22 @@ BANNER = """
 """
 
 
-def lead_agent():
-    """Saved connections (smash models), else GNOME_MODEL_URL, else rules."""
+def model_client():
+    """Saved connections (smash models), else GNOME_MODEL_URL, else none."""
     connections = configured_connections()
-    client = ModelRouter(connections) if connections else None
+    return ModelRouter(connections) if connections else None
 
-    return LeadAgent(
-        client=client,
+
+def gnomes(business=None):
+    """Every gnome in app/gnomes, sharing one model client and services."""
+    client = model_client()
+    services = Services(
         knowledge=GNOMEdataClient(),
         memory=AgentMemory(),
+        business=business,
+        collection_id=os.environ.get("GNOMEDATA_COLLECTION", "default"),
     )
+    return [Gnome(spec, client, services) for spec in SPECS]
 
 
 def worker():
@@ -94,6 +101,7 @@ def main(argv=None):
         "heartbeat",
         "doctor",
         "test",
+        "gnomes",
     ):
         commands.add_parser(name)
 
@@ -129,6 +137,19 @@ def main(argv=None):
         })
         return 0 if token else 1
 
+    if args.command == "gnomes":
+        output([
+            {
+                "name": spec.name,
+                "job_kinds": sorted(spec.job_kinds),
+                "tools": list(spec.tools),
+                "answer_fields": list(spec.fields) + ["sources"],
+                "files_approval": spec.proposal is not None,
+            }
+            for spec in SPECS
+        ])
+        return 0
+
     if args.command == "test":
         return subprocess.call([
             sys.executable,
@@ -141,7 +162,7 @@ def main(argv=None):
         agent = worker()
 
         if args.command in {"run", "work"}:
-            agent.lead_agent = lead_agent()
+            agent.gnomes = gnomes(business=agent)
 
         if args.command == "work":
             stop_on_sigterm()

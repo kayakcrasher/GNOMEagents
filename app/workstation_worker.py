@@ -5,10 +5,13 @@ import httpx
 from app.agent_planner import AgentPlanner
 from app.agent_memory import AgentMemory
 from app.workflow_dispatch import dispatch_workflow
+from app.gnome_kit import job_text
 from app.workflow_approvals import (
-    submit_lead_proposal,
+    submit_gnome_proposal,
     submit_workflow_approval,
 )
+
+LEGACY_KINDS = {"lead:analyze", "lead:process"}
 
 
 class WorkstationWorker:
@@ -18,6 +21,7 @@ class WorkstationWorker:
         token,
         transport=None,
         lead_agent=None,
+        gnomes=None,
     ):
         if not token:
             raise ValueError("Agent token required")
@@ -27,7 +31,17 @@ class WorkstationWorker:
             "Authorization": f"Bearer {token}",
         }
         self.transport = transport
-        self.lead_agent = lead_agent
+        self.gnomes = list(gnomes or [])
+        if lead_agent is not None:
+            self.gnomes.append(lead_agent)
+
+    def routes(self):
+        """Job kind -> the gnome that handles it (first declared wins)."""
+        table = {}
+        for gnome in self.gnomes:
+            for kind in gnome.spec.job_kinds:
+                table.setdefault(kind, gnome)
+        return table
 
     def request(self, method, path, **kwargs):
         with httpx.Client(
@@ -51,22 +65,22 @@ class WorkstationWorker:
             "GET", "/api/workstation/jobs"
         )
 
+        routes = self.routes()
+
         for job in data["jobs"]:
             if job["status"] != "queued":
                 continue
 
-            if job["kind"] not in {
-                "lead:analyze",
-                "lead:process",
-            }:
+            gnome = routes.get(job["kind"])
+
+            if gnome is None and (
+                self.gnomes or job["kind"] not in LEGACY_KINDS
+            ):
                 continue
 
-            message = job["instructions"].get("message")
+            message = job_text(job)
 
-            if not isinstance(message, str):
-                continue
-
-            if not 1 <= len(message.strip()) <= 2000:
+            if message is None:
                 continue
 
             job_id = job["id"]
@@ -82,16 +96,24 @@ class WorkstationWorker:
                 raise
 
             proposal_id = None
+            worker_name = "Leadkeeper"
 
-            if self.lead_agent is not None:
-                analysis = self.lead_agent.handle(
+            if gnome is not None:
+                worker_name = gnome.spec.name
+                analysis = gnome.handle(
                     message,
                     business_id=job.get("business_id"),
                 )
 
-                if job["kind"] == "lead:process":
-                    proposal_id = submit_lead_proposal(
-                        self, job, analysis
+                proposal = (
+                    gnome.spec.proposal(job, analysis)
+                    if gnome.spec.proposal
+                    else None
+                )
+
+                if proposal is not None:
+                    proposal_id = submit_gnome_proposal(
+                        self, job, proposal, analysis
                     )
 
             elif job["kind"] == "lead:process":
@@ -127,7 +149,7 @@ class WorkstationWorker:
                 f"/api/workstation/jobs/{job_id}/complete",
                 json={
                     "result": {
-                        "worker": "Leadkeeper",
+                        "worker": worker_name,
                         "mode": (
                             analysis.get("mode", "rules")
                             if isinstance(analysis, dict)
@@ -146,7 +168,7 @@ class WorkstationWorker:
                 try:
                     AgentMemory().remember(
                         business_id=business_id,
-                        objective="Analyze assigned lead",
+                        objective=f"{worker_name}: {job['kind']}",
                         status="completed",
                         result={
                             "job_id": job_id,
